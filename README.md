@@ -87,12 +87,24 @@ AI_AGENT_EVAL/
 
 ## Quickstart
 
+Run the hands-on explorer in the background (details in [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md)):
+
+```bash
+./start.sh --test --open   # tests → start on http://127.0.0.1:8765/ → open Chrome
+./status.sh                # running? healthy?
+./stop.sh                  # graceful stop
+```
+
+Or step by step:
+
 ```bash
 cd AI_AGENT
 uv sync                               # Python 3.12 + pinned stack
 uv run python -m kev_analyst.db       # build data/kev.db from the committed snapshot
-uv run pytest                         # 72 unit + differential tests
+uv run pytest                         # 90 tests: unit, differential oracle, explorer API
 ```
+
+Guided code tour: [AI_AGENT/CODE_TOUR.md](AI_AGENT/CODE_TOUR.md).
 
 To study, open `learning/index.html` directly in Chrome. It needs no server or build step.
 
