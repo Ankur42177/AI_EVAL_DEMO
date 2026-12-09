@@ -98,12 +98,50 @@ Learning site: **Phase 0** (`learning/index.html#/phase/0`)
 
 ---
 
+## Phases 1-2: the baseline, then the first agent (code ready, real runs need a key)
+
+### 10. The questions compute their own answers
+- **Read:** `evals/phase1_questions.py:43` (`build_questions`), and the trap guards at lines 71-75.
+- **Look for:** `absent("CVE-2024-3094")`. Importing the module fails if a trap stops being a trap.
+- **Try it:** `uv run python scripts/run_phase1.py --dry-run` prints every question with its
+  computed expected answer, plus a cost estimate. Free, and no key needed.
+
+### 11. Predict before you run, enforced
+- **Read:** `src/kev_analyst/runner.py:36` (`require_predictions`).
+- **Try it:** run `uv run python scripts/run_phase1.py` without predictions and read the refusal.
+
+### 12. Cost: every token counted, hard budget stop
+- **Read:** `src/kev_analyst/cost.py:43` (`CostTracker`); the price table and its source are at the top of the file.
+- **Look for:** `BudgetExceeded`, and why an unknown model price raises instead of counting as $0.
+- **Try it:** `uv run pytest tests/test_cost.py -v`.
+
+### 13. Cache: re-runs are free, but trials stay independent
+- **Read:** `src/kev_analyst/cache.py:29` (`cache_key`). The trial index and the model kwargs actually sent are in the key.
+- **Try it:** `uv run pytest tests/test_cache.py tests/test_run_scripts.py -v`. The second run reports `usd: 0`.
+
+### 14. Tools written for the model
+- **Read:** `src/kev_analyst/tools.py:55-188`: docstrings, `Args:` descriptions, statuses, recovery hints.
+- **Compare with:** `src/kev_analyst/tools_bad.py`: the same names, every rule broken.
+- **Try it:** `uv run pytest tests/test_tools.py -v`, then in Python:
+  `from kev_analyst.tools import search_kev; print(search_kev.invoke({"vendor": "Micro"}))`.
+
+### 15. The agent loop
+- **Read:** `src/kev_analyst/agent_v1.py:1-40` (`build_agent`) and `format_trajectory` (line 71).
+- **Try it offline:** `uv run pytest tests/test_agent_v1.py -v`. A scripted fake model emits a
+  tool call, the REAL tool runs against the snapshot, then the fake model answers.
+- **Try it for real (needs a key):** `uv run python scripts/run_phase2.py --limit 3 --show 3`
+  prints AIMessage(tool_calls) → ToolMessage → final answer.
+
+### 16. Label hallucinations yourself
+- **Read:** `scripts/label_phase1.py:31` (`auto_hint`). Hints flag CVE IDs that are not in KEV
+  and expected values missing from the answer. **You** choose the label and the hallucination type.
+
 ## How this tour will grow
 
 | Phase | New code to read | What you'll try in the explorer / terminal |
 |---|---|---|
-| 1 | `baseline.py`: raw model, no tools | Compare its answers to the explorer's ground truth; label hallucinations |
-| 2 | `tools.py`: `get_cve`, `search_kev`, `count_kev` wrapping `queries.py` | The same FOUND / NOT_FOUND / error contract, now read by the model |
+| 1 ✅ code | `scripts/run_phase1.py`, `evals/phase1_questions.py`, `cost.py`, `cache.py` | Compare its answers to the explorer's ground truth; label with `label_phase1.py` |
+| 2 ✅ code | `tools.py`, `tools_bad.py`, `agent_v1.py`, `scripts/run_phase2.py` | The same FOUND / NOT_FOUND / error contract, now read by the model |
 | 3 | `graph.py`: StateGraph `agent → tools → verify` | Step through a trajectory; see the verify node reject an ungrounded number |
 | 4 | `evals/`: tasks, graders, pass@k | Re-run one failing task; check the expected answer here |
 | 5 | `EXPERIMENTS.md` | One variable per run; before/after tables |
@@ -120,5 +158,9 @@ uv run pytest -v                                 # all tests
 uv run pytest tests/test_oracle.py -v            # the differential (oracle) test
 uv run pytest tests/test_explorer.py -v          # the HTTP layer adds no logic of its own
 uv run python -m kev_analyst.db                  # rebuild data/kev.db from the snapshot
+uv run python scripts/run_phase1.py --dry-run    # Phase 1 questions + expected answers + cost (free)
+uv run python scripts/run_phase2.py --dry-run    # Phase 2 agent run estimate (free)
+uv run python scripts/run_phase2.py --limit 3 --show 3   # real agent trajectories (needs key + predictions)
+uv run python scripts/label_phase1.py            # label the latest run by hand
 uv run uvicorn kev_analyst.explorer:app --host 127.0.0.1 --port 8765 --reload
 ```

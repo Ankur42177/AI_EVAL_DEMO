@@ -17,7 +17,12 @@ __pycache__/
 *.db-shm
 
 # Eval outputs and LLM response cache
-AI_AGENT/runs/
+AI_AGENT/runs/*
+!AI_AGENT/runs/*/
+AI_AGENT/runs/*/*
+# keep the human-written experiment records
+!AI_AGENT/runs/*/PREDICTIONS.md
+!AI_AGENT/runs/*/labels.jsonl
 AI_AGENT/.cache/
 
 # Java / Spring Boot
@@ -31,3 +36,7 @@ target/
 
 # Local run state (start.sh / stop.sh)
 .run/
+
+# Private learning site: never pushed to the public repo
+learning/
+AI_AGENT/.learning_publish/

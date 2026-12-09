@@ -54,7 +54,7 @@ common production split, where the ML service sits behind a JVM platform layer.
 ```
 AI_AGENT_EVAL/
 ├── README.md                  ← you are here
-├── learning/                  ← interactive study site: open learning/index.html in Chrome
+├── learning/                  ← private study site (kept out of this public repo)
 ├── AI_AGENT/                  ← Python agent project (uv, Python 3.12)
 │   ├── pyproject.toml / uv.lock
 │   ├── .env.example
@@ -76,8 +76,8 @@ AI_AGENT_EVAL/
 ## Phases
 
 - [x] **0. Data and ground truth**: frozen snapshot, SQLite, query functions, differential tests
-- [ ] **1. Baseline**: raw LLM, no tools (the control group)
-- [ ] **2. First agent** with `create_agent`: tool-design lessons
+- [~] **1. Baseline**: raw LLM, no tools (the control group). Code ready, tested offline; real run pending (API key + your predictions)
+- [~] **2. First agent** with `create_agent`: tool-design lessons. Code ready, tested offline; real run pending
 - [ ] **3. Rebuild in LangGraph**: state, checkpointers, streaming, verify node
 - [ ] **4. Eval harness**: graders, pass@k / pass^k, judge calibration
 - [ ] **5. Hallucination-reduction experiments**: one variable at a time
@@ -106,7 +106,7 @@ uv run pytest                         # 90 tests: unit, differential oracle, exp
 
 Guided code tour: [AI_AGENT/CODE_TOUR.md](AI_AGENT/CODE_TOUR.md).
 
-To study, open `learning/index.html` directly in Chrome. It needs no server or build step.
+The interactive study site is private to the author and is not part of this repo.
 
 ## Snapshot facts (catalogVersion 2026.12.09, computed by `queries.py`)
 

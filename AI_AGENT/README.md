@@ -36,3 +36,20 @@ clause in the "Under the hood" panel. It binds to 127.0.0.1 only.
 
 To connect what you click to the code and the lessons, follow **[CODE_TOUR.md](CODE_TOUR.md)**
 next to the learning site (`../learning/index.html`).
+
+## Phases 1-2: run the baseline and the first agent
+
+The code is ready and tested offline. A real run needs an API key and your written predictions.
+
+```bash
+uv run python scripts/run_phase1.py --dry-run          # free: questions, expected answers, cost estimate
+cp .env.example .env                                    # then set ANTHROPIC_API_KEY
+mkdir -p runs/phase1 && cp evals/templates/PREDICTIONS_phase1.md runs/phase1/PREDICTIONS.md   # fill it in!
+uv run python scripts/run_phase1.py --limit 3          # a few real calls (budget-capped, cached)
+uv run python scripts/run_phase1.py                    # all 15
+uv run python scripts/label_phase1.py                  # label each answer yourself
+
+mkdir -p runs/phase2 && cp evals/templates/PREDICTIONS_phase2.md runs/phase2/PREDICTIONS.md
+uv run python scripts/run_phase2.py --show 3           # the agent, with 3 full trajectories
+uv run python scripts/label_phase1.py --phase phase2
+```

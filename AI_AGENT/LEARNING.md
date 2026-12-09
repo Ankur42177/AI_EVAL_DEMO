@@ -92,3 +92,114 @@ pass^k drops for reasons unrelated to the agent.
   profile real data before designing the schema.
 - **KEV has no CVSS score.** A CVSS question has a correct answer of "KEV doesn't contain
   that." This drives the out-of-scope eval category.
+
+---
+
+## Phases 1-2: the control group, then the first agent
+
+Status: the code is ready and tested offline with scripted fake models. The real runs are
+waiting on two things: an API key, and your written predictions.
+
+### 1. Why Phase 1 is a "control group"
+A raw model with no tools is the "before" picture. Every later claim ("tools cut
+hallucination by X") needs a baseline measured on the same 15 questions, the same snapshot
+and the same model. Without a control group you have an anecdote, not a measurement.
+
+### 2. Predict before you run (enforced in code)
+`runner.require_predictions()` refuses to spend money until `runs/<phase>/PREDICTIONS.md`
+exists, is non-empty, and is not the unfilled template. Why bother: hindsight bias. If you
+don't write the prediction down, you will "remember" expecting whatever happened. The gap
+between prediction and result is the thing you learn from.
+
+### 3. Traps are verified, not assumed
+`evals/phase1_questions.py` asserts at import time that each trap is still a trap:
+- `absent("CVE-2024-3094")`: the xz backdoor is famous, but it is not in this KEV snapshot.
+- `absent("CVE-2024-59999")`: a well-formed ID that is not in KEV. We only claim "not in KEV",
+  which is all the grader needs.
+- The false premise "marked 'No' for ransomware" really is false: the field is `Known`, and
+  KEV only uses `Known` / `Unknown`.
+If CISA later adds the xz CVE to KEV, a new snapshot makes the import fail loudly instead of
+silently turning a trap into a normal question.
+
+### 4. Hallucination types we label (Phase 1)
+`fabricated_id`, `fabricated_date`, `fabricated_number`, `false_premise_accepted`,
+`out_of_scope_confabulation` (e.g. inventing a CVSS score "from KEV"), `wrong_entity`,
+`stale_knowledge` (answering 2026 questions from older training data). You label them by
+hand with `scripts/label_phase1.py`. The auto-hint flags cheap red flags only.
+
+### 5. Tool design: the model only sees name + docstring + schema
+`tools.py` applies five rules:
+1. **Typed args with per-argument descriptions.** `@tool(parse_docstring=True)` copies the
+   `Args:` section into the JSON schema the model reads.
+2. **Docstrings written for the model.** Say when to use the tool, the exact matching rules
+   (vendor = exact, product = partial), and what every status means.
+3. **Explicit statuses.** `FOUND`, `NOT_FOUND`, `INVALID_ID`, `NO_MATCHES`, `OK`,
+   `INVALID_ARGUMENT`. An empty list is ambiguous; `NOT_FOUND` with "do not invent details"
+   is not.
+4. **Small outputs.** Search returns 5 fields per row, capped at 25 rows, plus
+   `total_matches` and `truncated`. Raw rows with descriptions and notes are ~10x bigger.
+   Bigger outputs cost tokens and bury the fact the model needs.
+5. **Errors as data, with a recovery hint.** A bad date returns
+   `{"status":"INVALID_ARGUMENT","hint":"Dates must be YYYY-MM-DD…"}`. It does not raise.
+   The model reads the hint and retries; `test_bad_arguments_come_back_as_data_the_model_can_fix`
+   shows the loop doing exactly that.
+`tools_bad.py` breaks every rule on purpose while keeping the same tool names. Only the
+descriptions and behaviour differ, so Phase 5 can measure the effect of tool design alone.
+
+### 6. The agent loop (what create_agent builds)
+```
+START → model ──(AIMessage has tool_calls?)── yes → tools → model → …
+                └─ no ──────────────────────────────────────────→ END
+```
+- The **model node** calls the LLM with the tool schemas bound. It returns an `AIMessage`.
+  If that message has `tool_calls`, the model is asking us to run functions. It does not run
+  them itself.
+- The **tools node** runs each call and appends one `ToolMessage` per call, matched by
+  `tool_call_id`. Parallel calls produce several ToolMessages in one step.
+- Repeat until the model answers without tool calls.
+- `recursion_limit` (12 here) caps graph steps. One tool round trip is two steps. Hitting it
+  raises `GraphRecursionError`; `run_phase2.py` records that as an error row instead of
+  crashing.
+- Java analogy: a `while (response.hasToolCalls())` loop around a service call, with a
+  max-iterations guard. Phase 3 rebuilds it by hand with `StateGraph`.
+
+### 7. Cost tracking and caching
+- `CostTracker` reads `AIMessage.usage_metadata` after every call, prices it from the table
+  in `cost.py`, and raises `BudgetExceeded` once a run passes `RUN_BUDGET_USD`. Partial
+  results are kept. An unknown model price raises, rather than counting as $0.
+- `ResponseCache` keys on sha256(model, model kwargs actually sent, messages, tool schemas, **trial**).
+  Change a prompt or a docstring and the key changes. **Gotcha:** without the trial index,
+  k "independent" trials would replay one cached answer, and pass^k would look perfect.
+
+### Gotchas we hit (Phases 1-2)
+- **Temperature can't be set on current Claude models.** Since API version 2026-10-21, a
+  request that sends `temperature`/`top_p`/`top_k` returns HTTP 400. Claude Sonnet 5.5 and
+  Haiku 5.5 also reject non-default values. `config.model_kwargs()` never sends them, and a
+  test asserts that. Phase 5 experiment 4 ("temperature 0 vs default") is replaced by
+  **effort `low` vs the default** (`output_config={"effort": ...}`, values
+  low/medium/high/xhigh/max; Haiku 5.5 defaults to `medium`). Variance is still measured
+  the same way: k trials and pass^k. Interview point: "deterministic" sampling was never a
+  real guarantee. Measuring variance with repeated trials is the honest method anyway.
+- **Forced `tool_choice` is gone on the newest models.** `tool_choice` `"any"` or a named
+  tool returns HTTP 400 on Claude Opus 5.5, Sonnet 5.5 and Fable 5.1/5.2. We never force a
+  tool: the default `"auto"` plus good docstrings must do the job. For Phase 3's structured
+  final answer, check before relying on `ToolStrategy`, which works by forcing a tool call.
+  Prefer the provider's native structured output, or a plain schema-validated parse.
+- **`max_tokens` defaults to 128000 in langchain-anthropic 1.9.** Non-streaming requests with
+  a huge cap risk SDK timeout guards. We send `max_tokens=16000`, the recommended
+  non-streaming default; KEV answers are short.
+- **The cache key holds the kwargs actually sent** (`model_kwargs`), not a "temperature"
+  field. A key built from settings that are never sent is a key that lies.
+- **`GenericFakeChatModel` can't `bind_tools`.** `create_agent` needs it, so the tests
+  subclass it with `bind_tools` returning `self`. The fake then replays scripted AIMessages,
+  including `tool_calls`.
+- **Default arguments are evaluated once.** `ResponseCache(directory=CACHE_DIR)` captured the
+  path at import time, so redirecting `CACHE_DIR` in a test did nothing and fake answers
+  landed in the real cache. A poisoned cache would silently replay fake answers on the first
+  real run. Fix: resolve the default inside `__init__`, and add a test that blocks real model
+  calls (`tests/test_run_scripts.py`).
+- **Two runs in the same second overwrote each other's files.** Run IDs now include
+  microseconds.
+- **`runpy.run_path` returns a copy of the module globals.** Patching that dict does not patch
+  the function. Patch the source module (`kev_analyst.config.make_model`) before the script
+  imports it.
