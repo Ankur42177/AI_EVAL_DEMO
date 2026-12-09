@@ -28,3 +28,6 @@ target/
 
 # OS
 .DS_Store
+
+# Local run state (start.sh / stop.sh)
+.run/

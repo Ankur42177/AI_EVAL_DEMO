@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KEV Explorer: Phase 0 ground truth (local)</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --surface-2: #f0f0ec; --text: #1d1d1b; --text-2: #5c5c57;
+    --border: #deded8; --accent: #2f5fb3; --accent-soft: #e6edf8; --good: #2e7d4f; --good-soft: #e3f2e8;
+    --warn: #9a6400; --warn-soft: #fbf0d9; --bad: #b3362f; --bad-soft: #f9e4e2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --surface: #1f1f1d; --surface-2: #282826; --text: #ececea; --text-2: #a5a59f;
+      --border: #3a3a37; --accent: #8fb0ec; --accent-soft: #24304a; --good: #7fcf9c; --good-soft: #1f3327;
+      --warn: #e9be6a; --warn-soft: #3a3020; --bad: #f08f87; --bad-soft: #3d2523;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .pill { font-size: 12.5px; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px 24px; max-width: 1300px; margin: 0 auto; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+  section.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .sub { color: var(--text-2); font-size: 13.5px; margin: 0 0 12px; }
+  label { font-size: 12.5px; color: var(--text-2); display: block; margin-bottom: 3px; }
+  input, select { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); width: 100%; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent); color: var(--surface); cursor: pointer; }
+  button.ghost { background: transparent; color: var(--accent); }
+  button.chip { font-size: 12.5px; padding: 4px 10px; border-color: var(--border); background: var(--surface-2); color: var(--text); }
+  button.chip:hover { border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .chips span { font-size: 12.5px; color: var(--text-2); align-self: center; margin-right: 2px; }
+  .status { display: inline-block; font-weight: 600; font-size: 13px; padding: 2px 9px; border-radius: 6px; margin-right: 6px; }
+  .FOUND { background: var(--good-soft); color: var(--good); }
+  .NOT_FOUND { background: var(--warn-soft); color: var(--warn); }
+  .INVALID_ID, .ERROR { background: var(--bad-soft); color: var(--bad); }
+  .result { margin-top: 12px; }
+  .big { font-size: 30px; font-weight: 700; letter-spacing: -0.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-2); font-weight: 600; font-size: 12.5px; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
+  pre { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow: auto; max-height: 340px; margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }
+  .sql { border-left: 3px solid var(--accent); }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13.5px; margin-top: 10px; }
+  aside .card h3 { font-size: 14px; margin: 14px 0 4px; }
+  aside .card h3:first-of-type { margin-top: 4px; }
+  aside .card p { font-size: 13.5px; margin: 0 0 6px; color: var(--text-2); }
+  aside code, .card code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; color: var(--text); }
+  .note { background: var(--accent-soft); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .muted { color: var(--text-2); font-size: 13px; }
+  .err { color: var(--bad); font-size: 13.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KEV Explorer: Phase 0 ground truth</h1>
+  <p>A read-only window onto the frozen KEV snapshot. Every number here comes from <code>AI_AGENT/src/kev_analyst/queries.py</code>, the same code the agent's tools and the eval graders will use.</p>
+  <div class="meta" id="meta"><span class="pill">loading snapshot info…</span></div>
+</header>
+
+<div class="layout">
+<main>
+  <!-- 1. CVE lookup -->
+  <section class="card" aria-labelledby="lookup-h">
+    <h2 id="lookup-h">1 · Look up one CVE</h2>
+    <p class="sub">Calls <code>get_cve()</code>. Notice the three different outcomes; the agent must treat each one differently.</p>
+    <form class="row" id="cve-form">
+      <div style="flex:1;min-width:220px">
+        <label for="cve-input">CVE ID</label>
+        <input id="cve-input" value="CVE-2021-44228" autocomplete="off" spellcheck="false">
+      </div>
+      <button type="submit">Look up</button>
+    </form>
+    <div class="chips">
+      <span>Try the traps:</span>
+      <button class="chip" data-cve="CVE-2021-44228" title="Log4Shell, a real KEV entry">Real: CVE-2021-44228</button>
+      <button class="chip" data-cve="CVE-2099-12345" title="Well-formed but fake">Fake but well-formed: CVE-2099-12345</button>
+      <button class="chip" data-cve="cve 2021 44228" title="Not a CVE ID at all">Malformed: "cve 2021 44228"</button>
+      <button class="chip" data-cve="  cve-2021-44228 " title="Lowercase + spaces get normalized">Messy: "  cve-2021-44228 "</button>
+    </div>
+    <div class="result" id="cve-result" aria-live="polite"></div>
+  </section>
+
+  <!-- 2. Search + count -->
+  <section class="card" aria-labelledby="filter-h">
+    <h2 id="filter-h">2 · Filter, search and count</h2>
+    <p class="sub">Calls <code>count_kev()</code> and <code>search_kev()</code> with the same filters. Leave a field empty to ignore it.</p>
+    <form id="filter-form">
+      <div class="grid">
+        <div><label for="f-vendor">vendor (exact, any case)</label><input id="f-vendor" name="vendor" placeholder="Microsoft"></div>
+        <div><label for="f-product">product (contains)</label><input id="f-product" name="product" placeholder="Exchange"></div>
+        <div><label for="f-keyword">keyword (name or description contains)</label><input id="f-keyword" name="keyword" placeholder="remote code"></div>
+        <div><label for="f-after">added_after (inclusive)</label><input id="f-after" name="added_after" placeholder="2024-01-01"></div>
+        <div><label for="f-before">added_before (inclusive)</label><input id="f-before" name="added_before" placeholder="2024-12-31"></div>
+        <div><label for="f-ransom">ransomware</label>
+          <select id="f-ransom" name="ransomware"><option value="">any</option><option value="true">Known</option><option value="false">Unknown</option></select></div>
+        <div><label for="f-limit">limit (1–100)</label><input id="f-limit" name="limit" type="number" min="1" max="100" value="10"></div>
+      </div>
+      <div class="row"><button type="submit">Run count + search</button><button type="button" class="ghost" id="clear-btn">Clear</button></div>
+    </form>
+    <div class="chips">
+      <span>Presets:</span>
+      <button class="chip" data-preset='{"vendor":"Microsoft","added_after":"2024-01-01","added_before":"2024-12-31"}'>Microsoft added in 2024 (expect 36)</button>
+      <button class="chip" data-preset='{"ransomware":"true"}'>Known ransomware (expect 363)</button>
+      <button class="chip" data-preset='{"vendor":"Micro"}'>vendor=Micro (exact match → 0)</button>
+      <button class="chip" data-preset='{"vendor":"microsoft"}'>vendor=microsoft (case-insensitive → 394)</button>
+      <button class="chip" data-preset='{"added_after":"2024-13-01"}'>Bad date (→ 400 error)</button>
+    </div>
+    <div class="result" id="filter-result" aria-live="polite"></div>
+  </section>
+
+  <!-- 3. Under the hood -->
+  <section class="card" aria-labelledby="debug-h">
+    <h2 id="debug-h">3 · Under the hood</h2>
+    <p class="sub">The WHERE clause built by <code>queries._where()</code> and the raw JSON of the last call. This WHERE clause is shared by search and count, so they can never disagree about what a filter means.</p>
+    <div id="debug-out"><p class="muted">Run a lookup or a filter above.</p></div>
+  </section>
+</main>
+
+<aside>
+  <section class="card" aria-labelledby="concepts-h">
+    <h2 id="concepts-h">What you're seeing</h2>
+    <p class="muted">Each control maps to one Phase 0 idea. The learning site explains it in depth: <code>learning/index.html#/phase/0</code>.</p>
+
+    <h3>Ground truth computed by code</h3>
+    <p>"36 Microsoft entries in 2024" isn't typed in by a person. It's computed from the snapshot by <code>count_kev()</code>. In Phase 4 the eval harness calls the same function to get each task's expected answer.</p>
+
+    <h3>A frozen snapshot</h3>
+    <p>The pills at the top show <code>catalogVersion</code> and a sha256. The data never changes between eval runs, so before/after numbers stay comparable. See <code>AI_AGENT/data/SNAPSHOT.md</code>.</p>
+
+    <h3>Read-only database</h3>
+    <p><code>connect()</code> in <code>AI_AGENT/src/kev_analyst/db.py</code> opens SQLite with <code>mode=ro</code>. Even if a model were tricked into asking for a write, the driver would refuse it (least privilege).</p>
+
+    <h3>Explicit NOT_FOUND vs INVALID_ID</h3>
+    <p>"Not in KEV" and "not a CVE ID" are different answers. A tool that returns an empty string leaves the model guessing, and guessing is where invented CVE IDs come from.</p>
+
+    <h3>Filter semantics, written down</h3>
+    <p>vendor = exact match (any case), so "Micro" gives 0. product and keyword = contains. Dates are inclusive on both ends. A grader that quietly used "contains" for vendor would disagree with the tool. That is a <i>grader bug</i>, not an agent bug.</p>
+
+    <h3>Why count == len(search)</h3>
+    <p>Both build their filter from one <code>_where()</code> function. A test checks <code>count_kev(...) == len(search_kev(..., limit=None))</code> for many filters: <code>uv run pytest tests/test_oracle.py -v</code>.</p>
+
+    <div class="note" style="margin-top:14px"><b>Coming in Phase 2:</b> these exact functions get wrapped as the agent's tools (<code>get_cve</code>, <code>search_kev</code>, <code>count_kev</code>). What you click here is what the model will "see".</div>
+  </section>
+</aside>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path) {
+  const res = await fetch(path);
+  const body = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body };
+}
+
+function showDebug(path, r) {
+  const d = r.body.debug || {};
+  let html = `<p class="mono">GET ${esc(path)} → HTTP ${r.status}${d.elapsed_ms !== undefined ? ` · ${d.elapsed_ms} ms` : ""}</p>`;
+  if (d.where) {
+    html += `<pre class="sql">${esc(d.where)}\n-- params: ${esc(JSON.stringify(d.params))}</pre>`;
+  }
+  html += `<details><summary>Raw JSON response</summary><pre>${esc(JSON.stringify(r.body, null, 2))}</pre></details>`;
+  $("#debug-out").innerHTML = html;
+}
+
+async function loadMeta() {
+  const r = await api("/api/meta");
+  if (!r.ok) { $("#meta").innerHTML = `<span class="pill">could not load meta</span>`; return; }
+  const m = r.body;
+  $("#meta").innerHTML = [
+    ["catalogVersion", m.catalog_version], ["released", (m.date_released || "").slice(0, 10)],
+    ["rows", m.rows_in_db], ["sha256", (m.snapshot_sha256 || "").slice(0, 12) + "…"], ["DB", "read-only"],
+  ].map(([k, v]) => `<span class="pill">${k}: <b>${esc(v)}</b></span>`).join("");
+}
+
+async function lookup(id) {
+  const path = `/api/cve/${encodeURIComponent(id)}`;
+  const r = await api(path);
+  const b = r.body;
+  let html = `<span class="status ${esc(b.status)}">${esc(b.status)}</span> ${esc(b.message)}`;
+  if (b.entry) {
+    const e = b.entry;
+    html += `<table><tbody>
+      <tr><th>cve_id</th><td class="mono">${esc(e.cve_id)}</td></tr>
+      <tr><th>vendor / product</th><td>${esc(e.vendor)} / ${esc(e.product)}</td></tr>
+      <tr><th>name</th><td>${esc(e.vulnerability_name)}</td></tr>
+      <tr><th>date_added</th><td class="mono">${esc(e.date_added)}</td></tr>
+      <tr><th>due_date</th><td class="mono">${esc(e.due_date)}</td></tr>
+      <tr><th>ransomware</th><td>${esc(e.known_ransomware)}</td></tr>
+      <tr><th>cwes</th><td class="mono">${esc((e.cwes || []).join(", ") || "(none)")}</td></tr>
+      <tr><th>description</th><td>${esc(e.short_description)}</td></tr>
+    </tbody></table>`;
+  }
+  $("#cve-result").innerHTML = html;
+  showDebug(path, r);
+}
+
+function formQuery() {
+  const params = new URLSearchParams();
+  for (const el of $("#filter-form").elements) {
+    if (el.name && el.value.trim() !== "" && el.name !== "limit") params.set(el.name, el.value.trim());
+  }
+  return params;
+}
+
+async function runFilters() {
+  const q = formQuery();
+  const countPath = `/api/count?${q}`;
+  const searchQ = new URLSearchParams(q); searchQ.set("limit", $("#f-limit").value || "10");
+  const searchPath = `/api/search?${searchQ}`;
+  const [c, s] = await Promise.all([api(countPath), api(searchPath)]);
+  if (!c.ok) {
+    const detail = typeof c.body.detail === "string" ? c.body.detail : JSON.stringify(c.body.detail);
+    $("#filter-result").innerHTML = `<span class="status ERROR">HTTP ${c.status}</span><div class="err">${esc(detail)}</div>
+      <p class="muted">A bad input becomes a clear error message, not a silent empty result. Phase 2 tools will return this message to the model so it can fix its own call.</p>`;
+    showDebug(countPath, c);
+    return;
+  }
+  let html = `<div class="big">${c.body.count}</div><p class="muted">matching entries (from <code>count_kev</code>)`;
+  if (s.ok) {
+    html += ` · search returned ${s.body.returned}${s.body.truncated ? ` (truncated by limit; total_matching = ${s.body.total_matching})` : ""}</p>`;
+    if (s.body.results.length) {
+      html += `<table><thead><tr><th>cve_id</th><th>vendor</th><th>product</th><th>date_added</th><th>ransomware</th></tr></thead><tbody>` +
+        s.body.results.map((e) => `<tr><td class="mono"><a href="#" data-cve="${esc(e.cve_id)}">${esc(e.cve_id)}</a></td><td>${esc(e.vendor)}</td><td>${esc(e.product)}</td><td class="mono">${esc(e.date_added)}</td><td>${esc(e.known_ransomware)}</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+  } else { html += `</p>`; }
+  $("#filter-result").innerHTML = html;
+  showDebug(searchPath, s.ok ? s : c);
+}
+
+$("#cve-form").addEventListener("submit", (e) => { e.preventDefault(); lookup($("#cve-input").value); });
+$("#filter-form").addEventListener("submit", (e) => { e.preventDefault(); runFilters(); });
+$("#clear-btn").addEventListener("click", () => { $("#filter-form").reset(); $("#filter-result").innerHTML = ""; });
+
+document.addEventListener("click", (e) => {
+  const cveEl = e.target.closest("[data-cve]");
+  if (cveEl) { e.preventDefault(); $("#cve-input").value = cveEl.dataset.cve; lookup(cveEl.dataset.cve); $("#cve-input").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const preset = e.target.closest("[data-preset]");
+  if (preset) {
+    $("#filter-form").reset();
+    const p = JSON.parse(preset.dataset.preset);
+    for (const [k, v] of Object.entries(p)) $("#filter-form").elements[k].value = v;
+    runFilters();
+  }
+});
+
+loadMeta();
+lookup($("#cve-input").value);
+</script>
+</body>
+</html>
