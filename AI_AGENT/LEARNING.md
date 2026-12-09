@@ -1,0 +1,94 @@
+# LEARNING.md
+
+Concepts, mental models and gotchas, added phase by phase. Java/Spring analogies are marked ☕.
+
+---
+
+## Phase 0: Data and ground truth
+
+### 1. Freeze the data: the snapshot is an experiment control
+KEV changes several times a week. If evals read the live feed, a score change between Monday
+and Thursday could come from your prompt change or from CISA adding 4 entries. You cannot tell
+which. A committed snapshot (`data/kev_2026.12.09.json`) removes that variable. Every result is
+tied to a `catalogVersion` and a sha256 hash.
+
+> Mental model: **an eval is a scientific experiment. Change one variable and hold everything
+> else fixed.** The dataset is part of "everything else".
+
+☕ It is like pinning a dependency version in `pom.xml` instead of using `LATEST`. You want
+the build to be reproducible.
+
+### 2. Source artifact vs derived artifact
+- **Source:** the JSON snapshot. It is committed, immutable and hash-checked by `load_snapshot()`.
+- **Derived:** `kev.db`. It is rebuilt from the JSON, gitignored and never edited by hand.
+
+Never commit something you can regenerate deterministically, because the two copies can drift.
+The hash guard makes accidental edits fail loudly instead of quietly changing every expected
+answer.
+
+☕ Same idea as `target/`: you commit `src/`, never the build output.
+
+### 3. Expected answers are computed by code, not hand-written
+"How many Microsoft entries were added in 2024?" → `count_kev(conn, vendor="Microsoft",
+added_after="2024-01-01", added_before="2024-12-31")` → **36**. Why not type 36 into a YAML
+file?
+
+- **Humans make mistakes.** A hand-counted label that is off by one makes the grader punish a
+  correct agent. That is a *grader bug* that looks like an *agent bug*.
+- **Labels go stale.** On a new snapshot, every hand-written label is silently wrong. Computed
+  labels update themselves.
+- **It scales.** 40 tasks × k trials × several experiments is too many to check by hand.
+- **The semantics are explicit.** Code forces you to decide what "added in 2024" means:
+  inclusive bounds, which date field, exact or fuzzy vendor match.
+
+### 4. One WHERE clause for search and count
+`search_kev` and `count_kev` both call `_where()`. If each built its own SQL, "how many" and
+"list them" could disagree. The agent would then see a count of 36 but a list of 35, and
+neither the agent nor the grader would be at fault. Tools and grader also share the same
+functions, so **what the tool returns and what the grader expects agree by construction.**
+
+☕ Think of a single Spring Data `Specification` reused by `findAll(spec, pageable)` and
+`count(spec)`.
+
+### 5. Read-only connection = least privilege for an agent
+`connect()` opens SQLite with `mode=ro`. The agent's tools can only read. Even a
+prompt-injected model (Phase 5.7) cannot `DELETE FROM kev`. A test checks this. Enforce limits
+in the infrastructure, not in the prompt: a prompt is a request, a permission is a guarantee.
+
+☕ Like running the service with a DB user that only has `SELECT` grants.
+
+### 6. Differential testing of the oracle
+If `queries.py` is wrong, every grade in Phase 4 is wrong, and the error is invisible because
+the graders agree with it. So `tests/test_oracle.py` re-implements the filters in plain Python
+over the raw JSON (no SQL, a different code path) and checks that both give identical results
+on 17 filter combinations. **Who tests the tester? An independent implementation.**
+
+### 7. Filter semantics are a hidden source of grader bugs
+Decisions written at the top of `queries.py`:
+
+| Filter | Semantics | Why it matters |
+|---|---|---|
+| vendor | case-insensitive **exact** | "Micro" should not match Microsoft; "Microsoft Corp" would be a separate vendor |
+| product, keyword | case-insensitive **substring** | users say "exchange", not "Exchange Server" |
+| added_after / added_before | **both inclusive** | "added in 2024" = `>= 2024-01-01 AND <= 2024-12-31` |
+
+If the agent's tool used exclusive bounds and the grader used inclusive ones, an entry added on
+Jan 1 would cause "hallucination" that is really a definition mismatch. Write the semantics
+down, test the boundaries, and use the same code on both sides.
+
+### 8. Stable ordering
+`ORDER BY date_added DESC, cve_id ASC`. Without the tie-breaker, rows with the same date can
+come back in any order between runs. Then "the first 5 results" differ between trials and
+pass^k drops for reasons unrelated to the agent.
+
+### Gotchas we hit
+- **SQLite `COLLATE NOCASE` folds ASCII only.** "É" and "é" do not match. That is fine for KEV
+  vendor names today. Note it for any non-ASCII data.
+- **`date.fromisoformat` accepts `20240101`** (basic format, Python 3.11+). We also require
+  length 10 so the tool contract stays strictly `YYYY-MM-DD`.
+- **`cve_id ASC` is string order**, so `CVE-2024-0001` < `CVE-2024-12345` < `CVE-2024-2000`.
+  That is fine for stable output, but it is not numeric order.
+- **The feed has fields older write-ups don't mention** (`forensicTriage`, `cwes`). Always
+  profile real data before designing the schema.
+- **KEV has no CVSS score.** A CVSS question has a correct answer of "KEV doesn't contain
+  that." This drives the out-of-scope eval category.
