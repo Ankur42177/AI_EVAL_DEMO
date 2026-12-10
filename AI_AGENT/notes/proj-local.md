@@ -33,6 +33,16 @@ For the parent to merge into LEARNING.md and CODE_TOUR.md.
   same `get_cve(CVE-2021-44228)` call twice in one AIMessage. It is harmless for read-only
   tools but would double-fire a side-effecting tool. That is one more reason Phase 6 puts
   `create_ticket` behind human approval plus an idempotency key.
+- **Observed hallucination type, for free: unsupported embellishment.** qwen3:8b answered
+  vendor/product/date correctly from `get_cve`, then added "was added to KEV *due to* its
+  exploitation in ransomware campaigns". The tool output says only
+  `known_ransomware: Known`; the causal claim is invented. Every fact in the answer has a
+  source except that one. This is the case the verify node and groundedness grader target:
+  check each claim against the tool output, not just whether the IDs match.
+- **Pull hang, observed.** `ollama pull llama3.1:8b` stalled at ~100% (4.92 GB) for 4.5 h and
+  then failed. Re-running the same pull resumed from the partial file and finished in under
+  3 min. Lesson: long downloads need a progress check (bytes still growing?) and a retry,
+  not an open-ended wait.
 - **$0 is not free.** Local tokens cost nothing per token, but each warm agent round trip
   takes seconds (see the timings in RUNNING_FREE_LOCAL.md). `CostTracker` still counts tokens,
   so local and Claude runs report comparable token numbers. A $0 budget never trips locally.
@@ -57,3 +67,20 @@ For the parent to merge into LEARNING.md and CODE_TOUR.md.
   calls the real `get_cve` tool. Try: `uv run pytest -m local -v` (needs Ollama + qwen3:8b).
 - `../start.sh --with-ollama` / `../stop.sh`: start Ollama, and stop it only if we started it
   (marker `.run/ollama.started`).
+
+## Measurements (this Mac: 16 GB, Apple silicon, Ollama 0.40.17, langchain-ollama 1.2.0)
+
+| What | Result |
+|---|---|
+| qwen3:8b pull | 5.2 GB, 473 s |
+| qwen3:1.7b pull | 1.4 GB, 120 s |
+| llama3.1:8b pull | 4.9 GB; 1st attempt stalled 4.5 h then failed (rc 1), retry resumed and finished in < 3 min |
+| qwen3:4b tool round trip | 42.0 s cold / 25.6 s warm |
+| qwen3:8b tool round trip | 37.8 s cold / 29.6 s warm (102.7 s warm while a download ran in parallel) |
+| llama3.1:8b judge call | 4.2 s; correctly FAILed a wrong date |
+| `uv run pytest -m local` | 1 passed in ~60 s |
+| Default suite | local tests excluded (`-m 'not me and not local'`), stays ~3 s and deterministic |
+
+Design choice: `local` tests are **opt-in**. A live LLM test is slow and non-deterministic, so it
+must not decide whether the unit suite is green. It also skips itself if the server is down or
+the model isn't pulled (CI has no Ollama).

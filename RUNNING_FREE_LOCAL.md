@@ -62,12 +62,12 @@ uv run python scripts/run_phase2.py --model ollama:qwen3:1.7b --limit 3
 
 | Model | Size on disk | Role | Why this one |
 |---|---|---|---|
-| `qwen3:8b` | PULL_SIZE_8B | **Default agent** (`AGENT_MODEL`) | Well-known open model with tool calling; fits 16 GB RAM |
-| `qwen3:1.7b` | PULL_SIZE_17B | Phase 5 "smaller vs larger model" | Same family as the agent, so only *size* changes |
-| `llama3.1:8b` | PULL_SIZE_L31 | **Judge** (`JUDGE_MODEL`) | A *different family* from the agent (see caveats) |
+| `qwen3:8b` | 5.2 GB | **Default agent** (`AGENT_MODEL`) | Well-known open model with tool calling; fits 16 GB RAM |
+| `qwen3:1.7b` | 1.4 GB | Phase 5 "smaller vs larger model" | Same family as the agent, so only *size* changes |
+| `llama3.1:8b` | 4.9 GB | **Judge** (`JUDGE_MODEL`) | A *different family* from the agent (see caveats) |
 | `qwen3:4b`, `qwen3:4b-instruct` | 2.5 GB each | Already on this Mac | Handy for quick, faster experiments |
 
-Download times on this Mac: PULL_TIMES.
+Download times on this Mac: `qwen3:8b` 473 s (~8 min), `qwen3:1.7b` 120 s. `llama3.1:8b` stalled at ~100% for 4.5 h and failed (exit code 1); a second `ollama pull` resumed from the partial file and finished in under 3 minutes. **If a pull hangs, stop it (Ctrl+C) and run the same command again: Ollama resumes, it does not restart.**
 
 ---
 
@@ -80,7 +80,11 @@ and date added."*
 | Model | Cold (first call loads the model) | Warm | Tokens (in / out, final call) |
 |---|---|---|---|
 | `qwen3:4b` | 42.0 s | 25.6 s | 1,590 / 260 |
-| `qwen3:8b` | TIMING_8B_COLD | TIMING_8B_WARM | TOKENS_8B |
+| `qwen3:8b` | 37.8 s | 29.6 s | 1,316 / 267 |
+| `llama3.1:8b` as judge (one PASS/FAIL call) | n/a | 4.2 s | short |
+
+Measured with nothing else heavy running. During a parallel model download the same warm run
+took 102.7 s, so close other heavy work before timing anything.
 
 What this means:
 
@@ -101,10 +105,15 @@ What this means:
    `reasoning=True` the answer is clean and the thinking is stored separately
    (`additional_kwargs["reasoning_content"]`), at the same speed (14.5 s vs 14.8 s).
    The project's default `OLLAMA_REASONING=auto` turns it on for any model Ollama says can think.
-2. **Duplicate tool calls.** On one cold run qwen3:4b asked for the same `get_cve` twice in a
+2. **The model embellishes beyond the evidence.** In the qwen3:8b smoke test the facts were
+   right, but one run added *"was added to KEV due to its exploitation in ransomware
+   campaigns"*. The tool output only says ransomware use is `Known`; the causal "due to" is
+   invented. This is exactly the kind of unsupported claim the Phase 3 verify node and the
+   Phase 4 groundedness grader exist to catch.
+3. **Duplicate tool calls.** On one cold run qwen3:4b asked for the same `get_cve` twice in a
    single step. That is harmless for read-only tools and dangerous for side effects, which is
    why Phase 6 adds human approval and idempotency keys before `create_ticket` can write.
-3. **Settings differ per provider.** Ollama calls max tokens `num_predict` and accepts
+4. **Settings differ per provider.** Ollama calls max tokens `num_predict` and accepts
    `temperature`. Claude uses `max_tokens`, accepts `effort` and rejects `temperature`.
    `config.model_kwargs()` sends the right ones and refuses the wrong ones, so you get an error
    instead of a silently ignored setting.
@@ -118,8 +127,12 @@ What this means:
   EXPERIMENTS.md entry and never mix local and Claude numbers in one comparison.
 - **The judge should be a different model.** Models tend to rate answers in their own style
   higher (self-preference bias). That's why the free-mode judge is `llama3.1:8b` (Llama)
-  while the agent is `qwen3` (Qwen). A small judge is also a weak judge, so the Phase 4 judge
-  calibration against your own hand labels matters even more here.
+  while the agent is `qwen3` (Qwen). A different family is nice to have, not required: if you
+  don't want the extra 4.9 GB, `JUDGE_MODEL=ollama:qwen3:8b` works too. Then write
+  "same-family judge" next to every judge number, because it is likely to be lenient. Either
+  way a small judge is a weak judge, so the Phase 4 calibration against your own hand labels
+  matters even more here. In a quick check, llama3.1:8b correctly FAILed an answer whose date
+  (2021-12-11) didn't match the tool output (2021-12-10).
 - **Temperature works locally.** The Phase 5 temperature experiment, impossible on Claude
   5.5 (HTTP 400), runs locally: `--temperature 0` vs default. `--effort` is Claude-only and is
   refused for local models.

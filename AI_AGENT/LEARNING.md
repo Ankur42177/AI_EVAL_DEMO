@@ -203,3 +203,25 @@ START → model ──(AIMessage has tool_calls?)── yes → tools → model 
 - **`runpy.run_path` returns a copy of the module globals.** Patching that dict does not patch
   the function. Patch the source module (`kev_analyst.config.make_model`) before the script
   imports it.
+
+## Phases 3-7 and free local mode
+
+The detailed notes for each phase live in `notes/`, written while the code was built. Read them
+alongside the code tour.
+
+| Phase | Notes | What to take away |
+|---|---|---|
+| 3: LangGraph by hand | [notes/proj-graph.md](notes/proj-graph.md) | What `create_agent` did for us; per-run evidence; why the default recursion limit (10007) is no limit; parse-and-repair instead of forced `tool_choice` |
+| 4: Eval harness | [notes/proj-eval.md](notes/proj-eval.md) | Expected answers computed from the snapshot; separate graders; the "Known" in "Unknown" grader bug; capability vs regression suites |
+| 6-7: Serving | [notes/proj-serve.md](notes/proj-serve.md) | Middleware vs graph node for guards; human approval for side effects; idempotency keys; the Spring Boot gateway |
+| Free local mode | [notes/proj-local.md](notes/proj-local.md) | Swapping providers via `init_chat_model`; qwen3 thinking leaking into answers; a judge from a different model family |
+
+### Gotchas we hit (Phases 3-7)
+- `GenericFakeChatModel` drops tool calls when streamed, so the graph skipped the tools node under
+  `stream_mode="messages"`. Fixed with a scripted fake that streams `tool_call_chunks`.
+- Grader bug: expected `"Known"` matched inside `"Unknown"`. Exact match is now whole-word.
+- Reusing an idempotency key with a different body returned the old ticket. It is now a 409.
+- The output guard read "No ticket was created" as a claim that one was. Negated sentences are now ignored.
+- `(cd X && nohup server &)` makes `$!` a subshell, so stop scripts orphan the real server.
+- Test gap found in a lab: changing `date_added <= ?` to `<` leaves the differential oracle green,
+  because no oracle case puts a bound exactly on a real `dateAdded`. Exercise: add that case.
