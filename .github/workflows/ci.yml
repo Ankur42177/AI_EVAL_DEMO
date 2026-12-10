@@ -1,0 +1,51 @@
+# Runs on every pull request and push to main. No secrets needed: all tests are offline
+# (fake models), and [ME] exercise tests are deselected by default (pytest -m "not me").
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AI_AGENT
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install (locked)
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check
+      - name: Unit + integration tests
+        run: uv run pytest
+      - name: Regression suite (fake agent, k=1, first 5 tasks)
+        run: |
+          if [ -f scripts/run_evals.py ]; then
+            uv run python scripts/run_evals.py --agent fake --suite regression --k 1 --limit 5
+          else
+            echo "scripts/run_evals.py not present yet; skipping"
+          fi
+
+  gateway:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Tests
+        run: mvn -B test

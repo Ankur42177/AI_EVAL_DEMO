@@ -1,0 +1,42 @@
+# The two-service stack in containers. No API key needed: AGENT_MODEL defaults to "fake".
+#   docker compose up --build
+#   curl -s -X POST localhost:8080/api/ask -H 'X-API-Key: dev-key-change-me' \
+#        -H 'Content-Type: application/json' -d '{"question":"When was CVE-2021-44228 added?"}'
+# Only the gateway is published to the host; the agent is reachable only inside the network.
+
+services:
+  agent:
+    build: ./AI_AGENT
+    environment:
+      AGENT_MODEL: ${AGENT_MODEL:-fake}               # or anthropic:claude-haiku-5-5 (+ ANTHROPIC_API_KEY)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TICKET_SERVICE_URL: http://gateway:8080          # create_ticket writes through the Java service
+      TICKET_SERVICE_API_KEY: agent-service-key
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      # OLLAMA_HOST: http://ollama:11434               # with the ollama service below
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "127.0.0.1:8080:8080"                          # loopback only on the host
+    environment:
+      GATEWAY_AGENT_BASE_URL: http://agent:8000
+      GATEWAY_API_KEYS: dev-key-change-me,agent-service-key
+    depends_on:
+      agent:
+        condition: service_healthy
+
+  # Optional free local model (see RUNNING_FREE_LOCAL.md). Uncomment, then set
+  # AGENT_MODEL=ollama:<model> and OLLAMA_HOST above, and pull the model once:
+  #   docker compose exec ollama ollama pull <model>
+  # ollama:
+  #   image: ollama/ollama
+  #   volumes:
+  #     - ollama:/root/.ollama
+# volumes:
+#   ollama:

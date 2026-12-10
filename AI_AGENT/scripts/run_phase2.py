@@ -60,12 +60,12 @@ def main() -> int:
         return 0
 
     runner.require_predictions(PHASE)
-    require_credentials()
+    require_credentials(model_name)
 
     tracker = CostTracker(budget_usd=args.budget or settings.run_budget_usd)
     cache = ResponseCache(enabled=not args.no_cache)
-    agent = build_agent(model_name, tools=tools, effort=args.effort)
-    sent = model_kwargs(args.effort)
+    agent = build_agent(model_name, tools=tools, effort=args.effort, temperature=args.temperature)
+    sent = model_kwargs(args.effort, model=model_name, temperature=args.temperature)
     version = catalog_meta(connect())["catalog_version"]
     out_path, summary_path = runner.new_run_paths(PHASE)
     shown = 0

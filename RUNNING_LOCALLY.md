@@ -119,7 +119,61 @@ What you get:
 | SIGTERM → graceful stop | `server.shutdown=graceful` + `spring.lifecycle.timeout-per-shutdown-phase` |
 | `--host 127.0.0.1` | `server.address=127.0.0.1` |
 
-The Java gateway planned for Phases 6–7 will get its own start/stop entries in these same scripts.
+---
+
+## The full stack: agent service + Spring Boot gateway (`--with-gateway`)
+
+**In one sentence:** `./start.sh --with-gateway` also starts the Python agent service on
+:8000 and the Java gateway on :8080, and `./stop.sh` stops them. No API key needed: the agent
+uses `AGENT_MODEL=fake`, a rule-based stand-in model, unless you set another one.
+
+```bash
+./start.sh --with-gateway          # first run builds the jar with Maven (~20 s)
+curl -s -X POST http://127.0.0.1:8080/api/ask \
+  -H 'X-API-Key: dev-key-change-me' -H 'Content-Type: application/json' \
+  -d '{"question":"When was CVE-2021-44228 added?"}'
+./stop.sh                          # stops gateway first, then the agent service
+gateway/stack.sh status            # just the two services
+```
+
+```
+you ──curl──► gateway :8080 (Java)                    agent service :8000 (Python)
+              ├─ X-API-Key check        (401)          ├─ input guard (blocks empty/huge questions)
+              ├─ token bucket per key   (429)          ├─ create_agent loop: model ⇄ KEV tools
+              ├─ daily spend cap        (402)  ──────► ├─ create_ticket ⇒ PAUSE for human approval
+              └─ /tickets (idempotent) ◄────────────── └─ output check (no fake "ticket created")
+```
+
+Try the human-approval flow (Phase 6):
+
+```bash
+K='X-API-Key: dev-key-change-me'; J='Content-Type: application/json'
+curl -s -X POST localhost:8080/api/ask -H "$K" -H "$J" \
+  -d '{"question":"Open a ticket for CVE-2021-44228","thread_id":"demo"}'      # status: pending_approval
+curl -s -X POST localhost:8080/api/tickets/pending/demo/decision -H "$K" -H "$J" \
+  -d '{"decision":"approve"}'                                                  # or reject / edit
+curl -s localhost:8080/tickets -H "$K"                                         # the ticket exists now
+```
+
+How `gateway/stack.sh` starts and stops things (same ideas as the explorer above):
+
+- **Two pid files**, `.run/agent-service.pid` and `.run/gateway.pid`, each holding the real
+  server's PID. Logs go to `.run/agent-service.log` and `.run/gateway.log`.
+- **The jar is rebuilt only when needed:** if any file in `gateway/src` or `pom.xml` is newer
+  than `gateway/target/kev-gateway.jar`.
+- **Readiness:** it waits for `GET :8000/health` and `GET :8080/actuator/health`. If either
+  fails it prints the log tail and stops both.
+- **Stop order:** gateway first (the front door closes, so no new requests), then the agent.
+  Both get SIGTERM, then SIGKILL after 10 s. Spring finishes in-flight requests
+  (`server.shutdown=graceful`).
+- **Gotcha we hit:** `(cd X && nohup server &)` backgrounds the whole `cd && nohup` list, so
+  `$!` was a bash subshell, not the server, and stop orphaned the real server. The script now
+  runs `cd X;` first and backgrounds only the server command.
+
+To use a real model behind the gateway: `AGENT_MODEL=ollama:<model> ./start.sh --with-ollama --with-gateway`
+(see RUNNING_FREE_LOCAL.md), or `AGENT_MODEL=anthropic:claude-haiku-5-5` with a key in `AI_AGENT/.env`.
+
+Containers instead of scripts: `docker compose up --build` (needs Docker running), same curl commands.
 
 ---
 
@@ -132,6 +186,9 @@ The Java gateway planned for Phases 6–7 will get its own start/stop entries in
 | `did not become healthy` | Read the printed log lines. Usually an import error; run `cd AI_AGENT && uv run pytest` |
 | Page loads but shows old data | Delete `AI_AGENT/data/kev.db` and start again; it is rebuilt from the snapshot |
 | Learning site is blank | Open it in Chrome, not a preview pane. Check the browser console (⌥⌘J) |
+| `java is not installed` / `maven is not installed` | `brew install openjdk maven` (Java 21+) |
+| Gateway answers `502 agent_unavailable` | The agent service is down: `gateway/stack.sh status`, read `.run/agent-service.log` |
+| `429 rate_limited` while testing | 5-request burst per key, then 1 every 2 s. Wait, or raise `GATEWAY_RATE_LIMIT_CAPACITY` |
 
 Files the scripts create (`.run/`, `AI_AGENT/data/kev.db`) are git-ignored. They are local
 runtime state, not source.
@@ -142,3 +199,6 @@ runtime state, not source.
 - `AI_AGENT/src/kev_analyst/queries.py`: the query functions it calls (the ground truth)
 - `AI_AGENT/src/kev_analyst/db.py`: builds the DB and opens it **read-only**
 - `AI_AGENT/CODE_TOUR.md`: a guided tour linking each concept to a file and line
+- `AI_AGENT/src/kev_analyst/api.py` + `service.py`: the agent service (guards, limits, human approval)
+- `AI_AGENT/src/kev_analyst/tickets.py`: the side-effecting `create_ticket` tool + idempotency
+- `gateway/`: the Spring Boot gateway; `gateway/README.md` maps each class to its concept

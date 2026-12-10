@@ -1,0 +1,33 @@
+# Every value can be overridden by an environment variable, e.g. GATEWAY_AGENT_BASE_URL,
+# GATEWAY_API_KEYS (comma-separated), GATEWAY_DAILY_SPEND_CAP_USD (Spring relaxed binding).
+server:
+  port: ${PORT:8080}
+  shutdown: graceful            # finish in-flight requests on SIGTERM before exiting
+
+spring:
+  application:
+    name: kev-gateway
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+gateway:
+  agent-base-url: http://127.0.0.1:8000     # the Python FastAPI agent service
+  api-keys: dev-key-change-me               # comma-separated; NEVER commit real keys
+  connect-timeout: 2s
+  read-timeout: 60s                         # an agent run can take several model calls
+  rate-limit:
+    capacity: 5                             # burst size per API key
+    refill-per-second: 0.5                  # one new request every 2 s, sustained
+  daily-spend-cap-usd: 1.00
+  tickets-path: ../.run/gateway-tickets.json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  structured:
+    format:
+      console: ecs                          # one JSON object per log line; includes MDC traceId

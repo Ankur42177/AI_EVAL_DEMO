@@ -2,6 +2,8 @@
 # Stop the KEV Analyst local explorer started by ./start.sh.
 #
 #   ./stop.sh   graceful stop (SIGTERM), force-kill after 10 s if it does not exit
+#               also stops Ollama, but ONLY if ./start.sh --with-ollama started it
+#               also stops the agent service + gateway if ./start.sh --with-gateway started them
 #
 # Safe to run twice: if nothing is running it says so and exits 0. Explained in RUNNING_LOCALLY.md.
 
@@ -45,4 +47,22 @@ done
 
 if ! lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Explorer is not running (port $PORT is free)."
+fi
+
+# 2b. The two-service stack (gateway first, then the agent service). No-op if not running.
+if [[ -f "$ROOT/.run/gateway.pid" || -f "$ROOT/.run/agent-service.pid" ]]; then
+  "$ROOT/gateway/stack.sh" stop
+fi
+
+# 3. Ollama: stop it only if start.sh --with-ollama started it (marker file holds its pid).
+OLLAMA_MARK="$ROOT/.run/ollama.started"
+if [[ -f "$OLLAMA_MARK" ]]; then
+  opid="$(cat "$OLLAMA_MARK")"
+  if kill -0 "$opid" 2>/dev/null && ps -o command= -p "$opid" | grep -q "ollama"; then
+    echo "Stopping Ollama (started by start.sh)."
+    stop_pid "$opid"
+  fi
+  rm -f "$OLLAMA_MARK"
+elif curl -fsS -m 2 "http://127.0.0.1:11434/api/version" >/dev/null 2>&1; then
+  echo "Ollama is running but was not started by start.sh; leaving it alone."
 fi

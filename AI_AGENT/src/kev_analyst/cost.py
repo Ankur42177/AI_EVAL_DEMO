@@ -28,7 +28,14 @@ def _model_id(model: str) -> str:
     return model.split(":", 1)[-1]
 
 
+LOCAL_PROVIDERS = ("ollama",)  # models running on this machine: $0 per token
+
+
 def price_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    # Local models cost $0 per token. Tokens are still counted, so reports stay comparable
+    # with Claude runs (the real local cost is time and electricity, not dollars).
+    if model.partition(":")[0] in LOCAL_PROVIDERS:
+        return 0.0
     try:
         inp, out = PRICES_PER_MTOK[_model_id(model)]
     except KeyError:

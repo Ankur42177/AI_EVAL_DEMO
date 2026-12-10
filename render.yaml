@@ -1,0 +1,45 @@
+# Render Blueprint: two web services from this repo. Free-tier caveats (check Render's
+# current docs, limits change):
+#  - Free services sleep when idle; the first request after a sleep is a slow cold start.
+#  - The disk is ephemeral: tickets.json and any SQLite checkpointer are lost on every
+#    deploy or restart. That is why production uses Postgres for checkpoints and tickets.
+#  - The agent's InMemorySaver loses paused approvals on restart for the same reason.
+# Secrets (API keys) are set in the dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: kev-agent
+    runtime: docker
+    rootDir: AI_AGENT
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AGENT_MODEL
+        value: fake                     # change to anthropic:claude-haiku-5-5 once a key is set
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: TICKET_SERVICE_URL
+        fromService:
+          type: web
+          name: kev-gateway
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: TICKET_SERVICE_API_KEY
+        sync: false
+
+  - type: web
+    name: kev-gateway
+    runtime: docker
+    rootDir: gateway
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: GATEWAY_AGENT_BASE_URL
+        fromService:
+          type: web
+          name: kev-agent
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: GATEWAY_API_KEYS
+        sync: false                     # comma-separated; include the agent's ticket key
+      - key: GATEWAY_DAILY_SPEND_CAP_USD
+        value: "1.00"

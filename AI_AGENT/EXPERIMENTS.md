@@ -96,6 +96,11 @@ Ground truth: KEV snapshot `catalogVersion 2026.12.09`, sha256 `c1fef573…67685
 4. ~~temperature 0 vs default~~ → **effort `low` vs default** (`--effort low`). Temperature
    cannot be sent to current Claude models (HTTP 400). Variance is measured with k trials
    (pass^k) in both arms.
+   **Free local option (no API key):** with `AGENT_MODEL=ollama:qwen3:8b` the original
+   experiment is runnable: `--temperature 0` vs default (Ollama accepts temperature; `--effort`
+   is Claude-only and is refused for local models). Results describe the local model, not
+   Claude: label the arm's model in the entry. See ../RUNNING_FREE_LOCAL.md.
 5. structured output on vs off (without forced `tool_choice`, which Opus/Sonnet 5.5 reject)
-6. smaller vs larger agent model (`--model anthropic:claude-sonnet-5-5`)
+6. smaller vs larger agent model (`--model anthropic:claude-sonnet-5-5`; free local version:
+   `--model ollama:qwen3:1.7b` vs `ollama:qwen3:8b`, same family so only size changes)
 7. indirect prompt injection through a tool result, then a defence, then re-measure

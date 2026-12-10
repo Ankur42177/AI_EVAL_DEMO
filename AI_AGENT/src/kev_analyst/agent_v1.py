@@ -32,11 +32,11 @@ DEFAULT_RECURSION_LIMIT = 12  # graph steps; one tool round trip is two steps (m
 
 
 def build_agent(model=None, tools: Sequence = TOOLS, system_prompt: str = SYSTEM_PROMPT_V1,
-                effort: str | None = None, **kwargs):
+                effort: str | None = None, temperature: float | None = None, **kwargs):
     """Return a compiled agent graph. `model` may be a chat model object or a
     'provider:model' string; None means AGENT_MODEL from the environment."""
     if model is None or isinstance(model, str):
-        model = make_model(model, effort=effort)
+        model = make_model(model, effort=effort, temperature=temperature)
     return create_agent(model, tools=list(tools), system_prompt=system_prompt, **kwargs)
 
 

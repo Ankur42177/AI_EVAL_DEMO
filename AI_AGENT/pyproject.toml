@@ -33,10 +33,10 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q -m 'not me'"
+addopts = "-q -m 'not me and not local'"
 markers = [
     "me: [ME] exercises for the learner. Failing until you implement them. Run with: uv run pytest -m me",
-    "local: needs a running Ollama server + pulled model; skips itself otherwise. Run only these: uv run pytest -m local",
+    "local: live test against a local Ollama model (slow, non-deterministic). Opt-in: uv run pytest -m local. Skips itself if the server is down or the model is not pulled",
 ]
 
 [tool.ruff]

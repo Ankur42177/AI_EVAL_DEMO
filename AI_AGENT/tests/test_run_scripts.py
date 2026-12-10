@@ -30,12 +30,18 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "offline-test-not-a-real-key")
+    # Pin the model: a user's .env may say AGENT_MODEL=ollama:..., which would change prices
+    # (local = $0) and the credential check. These tests are about the Claude path.
+    monkeypatch.setenv("AGENT_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("JUDGE_MODEL", "anthropic:claude-sonnet-5-5")
     from langchain_anthropic import ChatAnthropic
+    from langchain_ollama import ChatOllama
 
     def no_network(*a, **k):
         raise AssertionError("a real model call was attempted in an offline test")
 
     monkeypatch.setattr(ChatAnthropic, "_generate", no_network)
+    monkeypatch.setattr(ChatOllama, "_generate", no_network)
     for phase in ("phase1", "phase2"):
         (tmp_path / "runs" / phase).mkdir(parents=True)
         (tmp_path / "runs" / phase / "PREDICTIONS.md").write_text("my prediction")

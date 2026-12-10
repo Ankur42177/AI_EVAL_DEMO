@@ -23,6 +23,9 @@ AI_AGENT/runs/*/*
 # keep the human-written experiment records
 !AI_AGENT/runs/*/PREDICTIONS.md
 !AI_AGENT/runs/*/labels.jsonl
+!AI_AGENT/runs/evals/*/
+AI_AGENT/runs/evals/*/**
+!AI_AGENT/runs/evals/*/human_labels.jsonl
 AI_AGENT/.cache/
 
 # Java / Spring Boot

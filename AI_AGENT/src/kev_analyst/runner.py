@@ -24,12 +24,14 @@ def parse_args(description: str, add_args=None) -> argparse.Namespace:
         add_args(p)
     p.add_argument("--limit", type=int, default=None, help="only the first N questions")
     p.add_argument("--trials", type=int, default=1, help="repeats per question (k)")
-    p.add_argument("--model", default=None, help="override AGENT_MODEL, e.g. anthropic:claude-haiku-5-5")
+    p.add_argument("--model", default=None, help="override AGENT_MODEL, e.g. anthropic:claude-haiku-5-5 or ollama:qwen3:8b (free, local)")
     p.add_argument("--dry-run", action="store_true", help="print prompts + cost estimate; no API calls")
     p.add_argument("--no-cache", action="store_true", help="always call the model (costs money)")
     p.add_argument("--budget", type=float, default=None, help="override RUN_BUDGET_USD for this run")
     p.add_argument("--effort", default=None, choices=("low", "medium", "high", "xhigh", "max"),
                    help="Claude effort level (Phase 5 variance/quality experiment); default = model default")
+    p.add_argument("--temperature", type=float, default=None,
+                   help="sampling temperature, LOCAL ollama:* models only (Claude 5.5 rejects it)")
     return p.parse_args()
 
 

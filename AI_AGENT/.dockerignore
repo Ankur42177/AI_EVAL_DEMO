@@ -1,0 +1,9 @@
+.venv
+.cache
+.learning_publish
+runs
+notes
+tests
+data/kev.db
+**/__pycache__
+.env

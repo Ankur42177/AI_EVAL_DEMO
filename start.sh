@@ -4,9 +4,12 @@
 #   ./start.sh            install deps if needed, build the DB if missing, start the server
 #   ./start.sh --test     same, but run the unit tests first (refuses to start if they fail)
 #   ./start.sh --open     same, then open the explorer and the learning site in Chrome
+#   ./start.sh --with-ollama  also start the local Ollama model server (free mode, no API key)
+#   ./start.sh --with-gateway also start the agent service (:8000) + Spring Boot gateway (:8080)
 #   PORT=9000 ./start.sh  use a different port (default 8765)
 #
-# Stop it with ./stop.sh. Check it with ./status.sh. Explained in RUNNING_LOCALLY.md.
+# Stop it with ./stop.sh. Check it with ./status.sh. Explained in RUNNING_LOCALLY.md
+# (and RUNNING_FREE_LOCAL.md for --with-ollama).
 
 set -euo pipefail
 
@@ -20,14 +23,48 @@ PORT="${PORT:-8765}"
 
 RUN_TESTS=false
 OPEN_BROWSER=false
+WITH_OLLAMA=false
+WITH_GATEWAY=false
 for arg in "$@"; do
   case "$arg" in
     --test) RUN_TESTS=true ;;
     --open) OPEN_BROWSER=true ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --with-ollama) WITH_OLLAMA=true ;;
+    --with-gateway) WITH_GATEWAY=true ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)"; exit 2 ;;
   esac
 done
+
+# 0. Optional: the local model server for free mode (RUNNING_FREE_LOCAL.md).
+#    If Ollama is already running (the Ollama app, brew services, another terminal) we use
+#    it and leave it alone. Only a server WE start is recorded in .run/ollama.started, so
+#    stop.sh never kills an Ollama you started yourself.
+OLLAMA_URL="http://127.0.0.1:11434"
+if $WITH_OLLAMA; then
+  command -v ollama >/dev/null || { echo "ollama is not installed: brew install ollama"; exit 1; }
+  mkdir -p "$RUN_DIR"
+  if curl -fsS "$OLLAMA_URL/api/version" >/dev/null 2>&1; then
+    echo "-> Ollama is already running at $OLLAMA_URL (not started by this script; left alone)"
+  else
+    echo "-> Starting Ollama (log: .run/ollama.log)"
+    nohup ollama serve >"$RUN_DIR/ollama.log" 2>&1 &
+    echo $! >"$RUN_DIR/ollama.started"
+    for _ in $(seq 1 30); do
+      curl -fsS "$OLLAMA_URL/api/version" >/dev/null 2>&1 && break
+      sleep 0.5
+    done
+    curl -fsS "$OLLAMA_URL/api/version" >/dev/null 2>&1 \
+      || { echo "Ollama did not come up; see .run/ollama.log"; exit 1; }
+    echo "-> Ollama ready (pid $(cat "$RUN_DIR/ollama.started"))"
+  fi
+fi
+
+# 0b. Optional: the two-service stack (Python agent service + Java gateway). All the logic
+#     lives in gateway/stack.sh; it has its own pid files, so it is independent of the explorer.
+if $WITH_GATEWAY; then
+  "$ROOT/gateway/stack.sh" start
+fi
 
 # 1. Already running? Then do nothing (starting twice would just fail on the port).
 if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
