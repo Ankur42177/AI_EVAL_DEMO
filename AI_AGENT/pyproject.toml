@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.166.0",
     "langchain>=1.5.3",
     "langchain-anthropic>=1.9.0",
+    "langchain-ollama>=1.2.0",
     "langgraph>=1.3.0",
     "langgraph-checkpoint-sqlite>=3.1.3",
     "langsmith>=0.16.10",
@@ -32,7 +33,11 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
+addopts = "-q -m 'not me'"
+markers = [
+    "me: [ME] exercises for the learner. Failing until you implement them. Run with: uv run pytest -m me",
+    "local: needs a running Ollama server + pulled model; skips itself otherwise. Run only these: uv run pytest -m local",
+]
 
 [tool.ruff]
 line-length = 100
