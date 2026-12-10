@@ -1,5 +1,7 @@
 package dev.kevanalyst.gateway.web;
 
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -66,6 +68,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceAccessException.class)
     ResponseEntity<ErrorBody> agentUnavailable(ResourceAccessException e) {
+        if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof HttpTimeoutException) {
+            // The agent got the request but did not finish in time (slow local model, long tool
+            // loop). 504 tells the client "upstream too slow", unlike 502 "upstream unreachable".
+            log.error("agent timed out: {}", e.getMessage());
+            return ResponseEntity.status(504).body(new ErrorBody("agent_timeout",
+                    "The agent did not finish within the gateway's read timeout (gateway.read-timeout)."));
+        }
         log.error("agent unreachable: {}", e.getMessage());
         return ResponseEntity.status(502).body(new ErrorBody("agent_unavailable",
                 "The agent service did not answer. Try again shortly."));

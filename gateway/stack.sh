@@ -84,6 +84,7 @@ start() {
   wait_healthy "http://127.0.0.1:$AGENT_PORT/health" "$RUN_DIR/agent-service.pid" agent-service || { stop; exit 1; }
   wait_healthy "http://127.0.0.1:$GW_PORT/actuator/health" "$RUN_DIR/gateway.pid" gateway || { stop; exit 1; }
   cat <<EOF
+   Ask UI:  http://127.0.0.1:$GW_PORT/   (chat page served by the gateway; demo key dev-key-change-me)
    Try it:
      curl -s -X POST http://127.0.0.1:$GW_PORT/api/ask -H 'X-API-Key: dev-key-change-me' \\
        -H 'Content-Type: application/json' -d '{"question":"When was CVE-2021-44228 added?"}'

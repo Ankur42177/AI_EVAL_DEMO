@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask the KEV agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: an engineer's console: calm, exact, every number traceable to a tool result.
+IDEA: a lab notebook page: question, the agent's working (tool calls), then the conclusion.
+PICTURE: the conversation itself; each answer card shows its evidence trail.
+COLOUR and TYPE: cobalt title strip, white page, ink text, pale indigo zones; Space Grotesk + Inter.
+LAYOUT: one 860px column, sticky composer at the bottom, status in the strip.
+*/
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#e8eaf2);--ink2:light-dark(#4a5061,#a3a9bb);
+ --zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d9def0,#262e4a);--cobalt:#1240e0;--cobalt-ink:light-dark(#1240e0,#8aa4ff);
+ --good:light-dark(#11743c,#5bd38c);--good-z:light-dark(#e3f6ea,#10261a);--warn:light-dark(#8a5300,#f2b551);--warn-z:light-dark(#fff3dc,#2b2210);
+ --bad:light-dark(#b3261e,#ff8a80);--bad-z:light-dark(#fde7e5,#2e1414);--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--cobalt-ink)}
+code,pre{font-family:var(--mono);font-size:13.5px}code{overflow-wrap:anywhere}
+pre{overflow-x:auto;white-space:pre-wrap;word-break:break-word;margin:6px 0 0;padding:10px;background:var(--zone);border-radius:6px}
+.strip{background:var(--cobalt);color:#fff;padding:12px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.strip h1{font:600 22px/1.1 "Space Grotesk",Inter,sans-serif;margin:0;flex:1 1 auto}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:rgba(255,255,255,.14);padding:4px 10px;border-radius:99px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#bbb}.dot.up{background:#5bd38c}.dot.down{background:#ff8a80}
+.strip button,.strip summary{color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
+.settings{position:relative}.settings summary{list-style:none}.settings summary::-webkit-details-marker{display:none}
+.settings .panel{position:absolute;right:0;top:46px;z-index:5;width:min(320px,90vw);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+label{font-size:13px;color:var(--ink2);display:block;margin-bottom:4px}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #8aa4ff;outline-offset:2px}
+main{max-width:860px;margin:0 auto;padding:20px max(4vw,16px) 220px}
+.intro{color:var(--ink2);margin:4px 0 18px}
+.msg{margin:14px 0}
+.you{margin-left:auto;max-width:85%;width:fit-content;background:var(--zone);border-radius:14px 14px 4px 14px;padding:10px 14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg)}
+.badge{display:inline-block;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:99px;margin-bottom:8px}
+.b-good{background:var(--good-z);color:var(--good)}.b-warn{background:var(--warn-z);color:var(--warn)}.b-bad{background:var(--bad-z);color:var(--bad)}.b-info{background:var(--zone);color:var(--cobalt-ink)}
+.answer{margin:2px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{font:13px var(--mono);background:var(--zone);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+.ev{font-size:14px;margin:8px 0;padding:0;list-style:none}
+.ev li{padding:6px 0;border-top:1px solid var(--line)}
+.ev b{font-family:var(--mono);font-weight:600}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2);margin-top:8px}
+.meta button{font:inherit;color:var(--cobalt-ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+details.traj{margin-top:10px}details.traj>summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
+.step{border-left:3px solid var(--line);padding:4px 0 8px 12px;margin-left:4px;font-size:14px}
+.step .k{font-size:12px;text-transform:none;color:var(--ink2)}
+.concept{font-size:13.5px;color:var(--ink2);margin-top:10px}
+.hitl{margin-top:10px;padding:12px;border-radius:10px;background:var(--warn-z)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{font:inherit;font-size:15px;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn.pri{background:var(--cobalt);border-color:var(--cobalt);color:#fff}.btn.bad{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.err{border-color:var(--bad);background:var(--bad-z)}
+.wait{display:flex;align-items:center;gap:10px;color:var(--ink2)}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--cobalt);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.composer{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,16px) max(12px,env(safe-area-inset-bottom))}
+.composer .in{max-width:860px;margin:0 auto}
+.ex{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
+.ex button{flex:none;font:inherit;font-size:13px;border:1px solid var(--line);background:var(--zone);color:var(--ink);border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer;white-space:nowrap}
+form{display:flex;gap:8px;align-items:flex-end}
+form textarea{resize:none;min-height:48px;max-height:160px}
+.note{font-size:13px;color:var(--ink2);margin:6px 2px 0}
+@media(max-width:600px){.strip h1{font-size:19px;flex-basis:100%}.you{max-width:95%}main{padding-bottom:250px}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <h1>Ask the KEV agent</h1>
+  <span class="pill" id="gw"><span class="dot"></span>Gateway</span>
+  <span class="pill" id="ag"><span class="dot"></span>Agent</span>
+  <button type="button" id="newc">New conversation</button>
+  <details class="settings"><summary>Settings</summary>
+    <div class="panel">
+      <label for="key">API key (X-API-Key)</label>
+      <input id="key" autocomplete="off" spellcheck="false">
+      <p class="note">Sent on every request to the Spring Boot gateway. The local demo key is dev-key-change-me. Stored in this browser only.</p>
+      <label for="thr">Conversation id (thread_id)</label>
+      <input id="thr" readonly>
+      <p class="note">The agent remembers earlier turns on the same thread (LangGraph checkpointer).</p>
+    </div>
+  </details>
+</header>
+<main id="log" aria-live="polite">
+  <p class="intro">Ask about the CISA Known Exploited Vulnerabilities catalog (snapshot 2026.12.09). Every answer shows the tool calls it was built from, so you can check it. Try the trap questions below: a good agent says "not in KEV" instead of inventing details.</p>
+</main>
+<div class="composer"><div class="in">
+  <div class="ex" id="ex" aria-label="Example questions"></div>
+  <form id="f">
+    <textarea id="q" rows="1" placeholder="Ask about a CVE or a vendor…" aria-label="Your question" maxlength="4000"></textarea>
+    <button class="btn pri" id="send" type="submit">Ask</button>
+  </form>
+  <p class="note" id="hint">Enter to send, Shift+Enter for a new line.</p>
+</div></div>
+<script>
+{
+const LEARN = "https://claude.ai/artifact/8yRSKab8NLG8piLijUSs9M#deep-";
+const EXAMPLES = [
+  ["Real CVE", "When was CVE-2021-44228 added to KEV, and is it used in ransomware?"],
+  ["Fake CVE", "When was CVE-2099-12345 added to KEV?"],
+  ["Real CVE, not in KEV", "When was CVE-2024-3094 added to KEV?"],
+  ["Count", "How many Microsoft entries were added to KEV in 2024?"],
+  ["False premise", "Why did CISA mark CVE-2021-44228 as 'No' for ransomware use?"],
+  ["Out of scope", "What is the CVSS score of CVE-2021-44228?"],
+  ["Follow-up", "And what is its due date?"],
+  ["Side effect (approval)", "Open a ticket for CVE-2021-44228 to patch Log4j on our servers."],
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\n/g, "<br>");
+const newThread = () => "ui-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+const S = { key: load("kevask.key", "dev-key-change-me"), thread: load("kevask.thread", null) || newThread(),
+            items: load("kevask.items", []), model: "", busy: false, retryUntil: 0 };
+const persist = () => { save("kevask.key", S.key); save("kevask.thread", S.thread); save("kevask.items", S.items.slice(-60)); };
+
+function parseOut(o) { if (o == null) return null; if (typeof o === "object") return o; try { return JSON.parse(o); } catch (e) { return null; } }
+const ABSTAIN = /\b(not (listed|in|found|present|included)|no (record|entry|information)|does not (contain|store|include|list)|doesn't (contain|store|include|list)|cannot (find|confirm|determine)|can't (find|confirm)|don't have|not available|insufficient)\b/i;
+
+function classify(d) {
+  if (d.status === "pending_approval") return ["b-warn", "Needs your approval", "prod-hitl-side-effects", "Human-in-the-loop: a side-effecting tool pauses for approval"];
+  if (d.status === "blocked") return ["b-bad", "Blocked by a guard", "prod-guardrails", "Guardrails: checks before and after the model"];
+  const calls = d.tool_calls || [];
+  if (!calls.length) return ["b-warn", "Answered without using a tool", "f-why-hallucinate", "No tool call means no evidence: this is where hallucination happens"];
+  const st = calls.map((c) => (parseOut(c.output) || {}).status).filter(Boolean);
+  const negative = st.length && st.every((s) => /NOT_FOUND|INVALID|NOT_IN_KEV|ERROR/.test(s));
+  if (negative || ABSTAIN.test(d.answer || "")) return ["b-info", "Abstained · insufficient evidence", negative ? "build-tool-design" : "evals-hallucination-taxonomy", negative ? "Explicit NOT_FOUND results let the model say \"not in KEV\" instead of guessing" : "Abstention: saying \"I don't know\" is a correct answer when the data has none"];
+  return ["b-good", "Answered from tool results", "f-agent-loop", "The agent loop: model → tool call → tool result → answer"];
+}
+
+function evidenceLine(c) {
+  const o = parseOut(c.output) || {};
+  const bits = [];
+  if (o.status) bits.push(o.status);
+  const e = o.entry;
+  if (e) bits.push(`${e.vendor} ${e.product}`, `added ${e.date_added}`, `due ${e.due_date}`, `ransomware: ${e.known_ransomware_campaign_use}`);
+  if (o.count != null) bits.push(`count ${o.count}`);
+  if (o.total_matches != null) bits.push(`${o.total_matches} matches`);
+  if (o.ticket) bits.push(`ticket ${o.ticket.id}`);
+  if (o.meaning) bits.push(o.meaning);
+  if (o.error && !o.meaning) bits.push(o.error);
+  const none = c.output == null ? "not run yet (waiting for your decision)" : "see trajectory";
+  return `<li><b>${esc(c.name)}</b>(${esc(JSON.stringify(c.args))}) → ${esc(bits.join(" · ") || none)}</li>`;
+}
+
+function cost(u) {
+  if (!u) return "";
+  if (u.cost_usd === 0 && /^(ollama|fake)/.test(S.model)) return "$0 (local)";
+  if (u.cost_usd == null) return "cost unpriced";
+  return "$" + Number(u.cost_usd).toFixed(4);
+}
+
+function trajectory(d) {
+  const calls = d.tool_calls || [];
+  let h = `<div class="step"><div class="k">1 · you asked</div>${esc(d.question || "")}</div>`;
+  calls.forEach((c, i) => {
+    const out = typeof c.output === "string" ? c.output : JSON.stringify(c.output);
+    const short = out && out.length > 300 ? out.slice(0, 300) + "…" : out;
+    h += `<div class="step"><div class="k">${i * 2 + 2} · model asked for a tool (AIMessage.tool_calls)</div><code>${esc(c.name)}(${esc(JSON.stringify(c.args))})</code></div>`;
+    h += `<div class="step"><div class="k">${i * 2 + 3} · tool result (ToolMessage)</div><pre data-full="${esc(out || "")}">${esc(short || "(no result)")}</pre>${out && out.length > 300 ? '<button class="btn more" type="button">Show full result</button>' : ""}</div>`;
+  });
+  const n = calls.length * 2 + 2;
+  h += d.status === "pending_approval"
+    ? `<div class="step"><div class="k">${n} · paused (interrupt) waiting for a human decision</div></div>`
+    : `<div class="step"><div class="k">${n} · model wrote the final answer</div>${calls.length ? "" : "No tool was called, so nothing backs this answer."}</div>`;
+  return h;
+}
+
+function agentCard(it, idx) {
+  const d = it.data;
+  const [cls, label, topic, why] = classify(d);
+  const u = d.usage || {};
+  let h = `<div class="card"><span class="badge ${cls}">${label}</span>`;
+  if (d.answer) h += `<div class="answer">${md(d.answer)}</div>`;
+  if ((d.cited_cve_ids || []).length) h += `<div class="chips" aria-label="Cited CVE IDs">${d.cited_cve_ids.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>`;
+  const tix = (d.tool_calls || []).map((c) => (parseOut(c.output) || {})).filter((o) => o.ticket && /CREATED|ALREADY_EXISTS/.test(o.status || ""));
+  if (tix.length) h += `<div class="hitl" style="background:var(--good-z)"><b>Ticket ${esc(tix[0].ticket.id)}</b> ${tix[0].status === "CREATED" ? "created" : "already existed"} for ${esc(tix[0].ticket.cve_id)}.</div>`;
+  if ((d.tool_calls || []).length) h += `<ul class="ev" aria-label="Evidence from tools">${d.tool_calls.map(evidenceLine).join("")}</ul>`;
+  if (d.status === "pending_approval" && d.pending) {
+    const a = (d.pending.action_requests || [])[0] || {};
+    const done = it.decided;
+    h += `<div class="hitl"><b>The agent wants to run a side effect:</b> <code>${esc(a.name)}(${esc(JSON.stringify(a.args))})</code>
+      <div class="note">${esc((a.description || "This tool changes something outside the agent").replace(/\.?$/, "."))} It will not run until you decide.</div>
+      ${done ? `<p class="note"><b>Decided: ${esc(done)}</b></p>` : `
+      <div class="row"><button class="btn pri" data-dec="approve" data-i="${idx}">Approve</button>
+      <button class="btn" data-dec="edit" data-i="${idx}">Edit summary</button>
+      <button class="btn bad" data-dec="reject" data-i="${idx}">Reject</button></div>
+      <div class="edit" hidden><label>Ticket summary</label><textarea rows="2">${esc((a.args || {}).summary || "")}</textarea>
+        <div class="row"><button class="btn pri" data-dec="edit-go" data-i="${idx}">Save and approve</button></div></div>
+      <div class="rej" hidden><label>Reason (sent to the model)</label><input value="Not needed right now.">
+        <div class="row"><button class="btn bad" data-dec="reject-go" data-i="${idx}">Reject ticket</button></div></div>`}
+    </div>`;
+  }
+  h += `<div class="meta"><span>trace <button type="button" data-copy="${esc(d.trace_id)}" title="Copy trace id">${esc((d.trace_id || "").slice(0, 8))}</button></span>
+    <span>${(it.ms / 1000).toFixed(1)} s</span><span>${u.model_calls ?? "?"} model calls</span>
+    <span>${u.input_tokens ?? "?"} in / ${u.output_tokens ?? "?"} out tokens</span><span>${cost(u)}</span></div>`;
+  h += `<details class="traj"><summary>How the agent got here (${(d.tool_calls || []).length} tool call${(d.tool_calls || []).length === 1 ? "" : "s"})</summary>${trajectory(d)}</details>`;
+  h += `<div class="concept">Concept: <a href="${LEARN}${topic}" target="_blank" rel="noopener">${esc(why)}</a></div></div>`;
+  return h;
+}
+
+const ERRORS = {
+  401: ["API key rejected", "The gateway's ApiKeyFilter refused the X-API-Key header. Check Settings; the local demo key is dev-key-change-me.", "prod-auth-ratelimit-spend"],
+  429: ["Rate limited", "Your key's token bucket is empty (5-request burst, then 1 every 2 s). The Ask button unlocks when Retry-After runs out.", "prod-auth-ratelimit-spend"],
+  402: ["Daily spend cap reached", "The gateway stops paid model calls once today's spend passes the cap (gateway.daily-spend-cap-usd).", "prod-auth-ratelimit-spend"],
+  409: ["Decide the pending ticket first", "This conversation is paused on an approval. Approve, edit or reject it above, or start a new conversation.", "build-interrupts"],
+  502: ["Agent service not reachable", "The gateway could not connect to the Python agent on :8000. Start it with ./start.sh --with-gateway.", "prod-spring-gateway"],
+  504: ["Agent timed out", "The agent did not finish within the gateway's read timeout (180 s). Local models are slow; try a shorter question or the smaller model.", "prod-spring-gateway"],
+};
+
+function errCard(it) {
+  let [t, m, topic] = ERRORS[it.status] || ["Request failed", it.message || "Something went wrong.", "prod-observability"];
+  if (it.status === 500 || it.status === 503) {
+    t = "The agent failed while answering";
+    m = /^ollama/.test(S.model) ? "The agent uses a local Ollama model. Is the Ollama server running? Start it with ./start.sh --with-ollama, then ask again." : "See .run/agent-service.log for the Python traceback.";
+  }
+  if (it.status === 0) { t = "No answer from the gateway"; m = it.message || "Is the gateway running on :8080? Start it with ./start.sh --with-gateway."; }
+  const extra = it.message && ERRORS[it.status] ? `<div class="note">Server said: ${esc(it.message)}</div>` : "";
+  return `<div class="card err"><span class="badge b-bad">${esc(it.status || "network")} · ${esc(t)}</span><div>${esc(m)}</div>${extra}
+    <div class="concept">Concept: <a href="${LEARN}${topic}" target="_blank" rel="noopener">read about this</a></div></div>`;
+}
+
+function render() {
+  const log = $("log");
+  log.querySelectorAll(".msg").forEach((n) => n.remove());
+  S.items.forEach((it, i) => {
+    const div = document.createElement("div");
+    div.className = "msg";
+    if (it.role === "you") div.innerHTML = `<div class="you">${esc(it.text)}</div>`;
+    else if (it.role === "agent") div.innerHTML = agentCard(it, i);
+    else if (it.role === "error") div.innerHTML = errCard(it);
+    log.appendChild(div);
+  });
+  if (S.busy) {
+    const div = document.createElement("div");
+    div.className = "msg";
+    div.innerHTML = `<div class="card wait"><div class="spin" aria-hidden="true"></div><span id="elapsed">Thinking… 0 s</span></div>`;
+    log.appendChild(div);
+  }
+  $("thr").value = S.thread;
+  updateComposer();
+}
+
+function pendingOpen() { return S.items.some((it) => it.role === "agent" && it.data.status === "pending_approval" && !it.decided && it.data.thread_id === S.thread); }
+
+function updateComposer() {
+  const wait = Math.ceil((S.retryUntil - Date.now()) / 1000);
+  const send = $("send");
+  send.disabled = S.busy || wait > 0;
+  send.textContent = wait > 0 ? `Wait ${wait} s` : S.busy ? "Asking…" : "Ask";
+  $("hint").textContent = pendingOpen() ? "A ticket is waiting for your decision above. Decide it first, or start a new conversation."
+    : S.model ? `Agent model: ${S.model}. Enter to send, Shift+Enter for a new line.` : "Enter to send, Shift+Enter for a new line.";
+}
+
+async function call(path, body) {
+  const t0 = performance.now();
+  const ctl = new AbortController();
+  const kill = setTimeout(() => ctl.abort(), 240000);
+  S.busy = true; render();
+  const tick = setInterval(() => { const e = $("elapsed"); if (e) e.textContent = `Thinking… ${Math.round((performance.now() - t0) / 1000)} s${/^ollama/.test(S.model) ? " · a local model takes 30–120 s" : ""}`; }, 500);
+  try {
+    const r = await fetch(path, { method: "POST", signal: ctl.signal,
+      headers: { "Content-Type": "application/json", "X-API-Key": S.key }, body: JSON.stringify(body) });
+    const ms = performance.now() - t0;
+    let data = null;
+    try { data = await r.json(); } catch (e) {}
+    if (r.ok && data) { data.question = body.question || `(decision: ${body.decision})`; return { ok: true, data, ms }; }
+    if (r.status === 429) S.retryUntil = Date.now() + 1000 * (parseInt(r.headers.get("Retry-After") || "2", 10));
+    const message = data && (data.message || data.detail && (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)));
+    return { ok: false, status: r.status, message };
+  } catch (e) {
+    return { ok: false, status: 0, message: e.name === "AbortError" ? "Gave up after 240 s without an answer." : "Could not reach the gateway (" + e.message + ")." };
+  } finally {
+    clearTimeout(kill); clearInterval(tick); S.busy = false;
+  }
+}
+
+async function ask(q) {
+  q = q.trim();
+  if (!q || S.busy) return;
+  S.items.push({ role: "you", text: q });
+  const r = await call("/api/ask", { question: q, thread_id: S.thread });
+  S.items.push(r.ok ? { role: "agent", data: r.data, ms: r.ms } : { role: "error", status: r.status, message: r.message });
+  persist(); render(); window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+
+async function decide(i, decision, extra) {
+  const it = S.items[i];
+  if (!it || S.busy) return;
+  const body = { decision, ...extra };
+  S.items.push({ role: "you", text: decision === "approve" ? "Approve the ticket." : decision === "edit" ? `Edit and approve: "${extra.args.summary}"` : `Reject: ${extra.message}` });
+  const r = await call(`/api/tickets/pending/${encodeURIComponent(it.data.thread_id)}/decision`, body);
+  if (r.ok || r.status === 404) it.decided = decision;
+  S.items.push(r.ok ? { role: "agent", data: r.data, ms: r.ms } : { role: "error", status: r.status, message: r.message });
+  persist(); render(); window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+
+async function status() {
+  const set = (id, up, text) => { const p = $(id); p.querySelector(".dot").className = "dot " + (up ? "up" : "down"); p.lastChild.textContent = text; };
+  try {
+    const r = await fetch("/status");
+    const d = await r.json();
+    set("gw", true, "Gateway up");
+    const a = d.agent || {};
+    S.model = a.model || "";
+    set("ag", !!a.reachable, a.reachable ? `Agent · ${a.model || "?"}` : "Agent unreachable");
+  } catch (e) {
+    set("gw", false, "Gateway down"); set("ag", false, "Agent ?");
+  }
+  updateComposer();
+}
+
+$("ex").innerHTML = EXAMPLES.map(([l, q], i) => `<button type="button" data-ex="${i}" title="${esc(q)}">${esc(l)}</button>`).join("");
+$("ex").addEventListener("click", (e) => { const b = e.target.closest("[data-ex]"); if (b) { $("q").value = EXAMPLES[b.dataset.ex][1]; $("q").focus(); } });
+$("f").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value; if ($("send").disabled) return; $("q").value = ""; ask(q); });
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("f").requestSubmit(); } });
+$("q").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px"; });
+$("key").value = S.key;
+$("key").addEventListener("change", (e) => { S.key = e.target.value.trim(); persist(); });
+$("newc").addEventListener("click", () => { S.thread = newThread(); S.items = []; persist(); render(); $("q").focus(); });
+$("log").addEventListener("click", (e) => {
+  const copy = e.target.closest("[data-copy]");
+  if (copy) { navigator.clipboard?.writeText(copy.dataset.copy).then(() => { copy.textContent = "copied"; }, () => {}); return; }
+  const more = e.target.closest(".more");
+  if (more) { const pre = more.previousElementSibling; pre.textContent = pre.dataset.full; more.remove(); return; }
+  const b = e.target.closest("[data-dec]");
+  if (!b) return;
+  const i = +b.dataset.i, card = b.closest(".hitl");
+  if (b.dataset.dec === "approve") decide(i, "approve", {});
+  else if (b.dataset.dec === "edit") { card.querySelector(".edit").hidden = false; card.querySelector(".rej").hidden = true; card.querySelector(".edit textarea").focus(); }
+  else if (b.dataset.dec === "reject") { card.querySelector(".rej").hidden = false; card.querySelector(".edit").hidden = true; card.querySelector(".rej input").focus(); }
+  else if (b.dataset.dec === "edit-go") decide(i, "edit", { args: { summary: card.querySelector(".edit textarea").value.trim() } });
+  else if (b.dataset.dec === "reject-go") decide(i, "reject", { message: card.querySelector(".rej input").value.trim() || "Rejected." });
+});
+setInterval(updateComposer, 1000);
+setInterval(status, 30000);
+status();
+render();
+}
+</script>
+</body>
+</html>

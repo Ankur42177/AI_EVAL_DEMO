@@ -38,6 +38,14 @@ public class AgentClient {
                 .body(JsonNode.class));
     }
 
+    /** The agent's GET /health ({"status": "ok", "model": "..."}): used by GET /status. */
+    public JsonNode health(String requestId) {
+        return rest.get().uri("/health")
+                .header(RequestIdFilter.HEADER, requestId)
+                .retrieve()
+                .body(JsonNode.class);
+    }
+
     public JsonNode pending(String threadId, String requestId) {
         return withConnectRetry(() -> rest.get().uri("/tickets/pending/{id}", threadId)
                 .header(RequestIdFilter.HEADER, requestId)

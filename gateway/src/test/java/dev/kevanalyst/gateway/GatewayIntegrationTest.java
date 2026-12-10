@@ -7,10 +7,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.nio.file.Path;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +31,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.ResourceAccessException;
 
 /**
  * The whole Spring app with MockMvc (no real port). The Python agent is a Mockito mock.
@@ -161,4 +167,45 @@ class GatewayIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("validation_failed"));
     }
+
+    // ------------------------------------------------------------------ Ask UI + /status
+
+    @Test
+    void askUiIsServedWithoutAKeyButTheApiStillNeedsOne() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("index.html"));
+        mvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(containsString("Ask the KEV agent")));
+        mvc.perform(post("/api/ask").contentType(MediaType.APPLICATION_JSON).content(ASK))
+                .andExpect(status().isUnauthorized());
+        verify(agent, never()).ask(any(), any());
+    }
+
+    @Test
+    void statusIsOpenAndReportsTheAgentModel() throws Exception {
+        when(agent.health(any())).thenReturn(json.readTree("{\"status\":\"ok\",\"model\":\"ollama:qwen3:8b\"}"));
+        mvc.perform(get("/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gateway").value("UP"))
+                .andExpect(jsonPath("$.agent.reachable").value(true))
+                .andExpect(jsonPath("$.agent.model").value("ollama:qwen3:8b"));
+    }
+
+    @Test
+    void statusSaysWhenTheAgentIsUnreachable() throws Exception {
+        when(agent.health(any())).thenThrow(new ResourceAccessException("down", new ConnectException("refused")));
+        mvc.perform(get("/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agent.reachable").value(false));
+    }
+
+    @Test
+    void agentReadTimeoutIs504NotA502() throws Exception {
+        when(agent.ask(any(), any())).thenThrow(new ResourceAccessException("slow", new HttpTimeoutException("read timed out")));
+        mvc.perform(post("/api/ask").header("X-API-Key", "test-key").contentType(MediaType.APPLICATION_JSON).content(ASK))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.error").value("agent_timeout"));
+    }
 }
+

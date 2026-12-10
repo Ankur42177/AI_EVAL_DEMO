@@ -14,7 +14,8 @@ gateway:
   agent-base-url: http://127.0.0.1:8000     # the Python FastAPI agent service
   api-keys: dev-key-change-me               # comma-separated; NEVER commit real keys
   connect-timeout: 2s
-  read-timeout: 60s                         # an agent run can take several model calls
+  read-timeout: 180s                        # an agent run can take several model calls; a local
+                                            # Ollama model needs 30-120 s per question on a laptop
   rate-limit:
     capacity: 5                             # burst size per API key
     refill-per-second: 0.5                  # one new request every 2 s, sustained

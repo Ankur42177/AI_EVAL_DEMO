@@ -177,6 +177,46 @@ Containers instead of scripts: `docker compose up --build` (needs Docker running
 
 ---
 
+## Ask the agent (UI)
+
+**In one sentence:** with the full stack running, open <http://127.0.0.1:8080/> for a chat page
+where you ask questions and see *how* the agent answered: every tool call and its result.
+
+```bash
+AGENT_MODEL=ollama:qwen3:8b ./start.sh --with-ollama --with-gateway   # free local model
+# or: ./start.sh --with-gateway                                       # AGENT_MODEL=fake, instant
+open http://127.0.0.1:8080/
+```
+
+What the page shows for each answer:
+
+| Part | What it means | Where it comes from |
+|---|---|---|
+| Badge | Answered from tool results / Abstained / Answered **without** a tool / Needs approval / Blocked | `status` + the tool results' `status` fields (a simple heuristic in the page) |
+| Cited CVE chips | CVE IDs in the answer that also appear in this run's tool output | `cited_cve_ids` from the agent service |
+| Evidence list | One line per tool call: name, args, and the key facts it returned | `tool_calls[].output` |
+| How the agent got here | The trajectory: question → `AIMessage.tool_calls` → `ToolMessage` → answer | `tool_calls` (full results expandable) |
+| Meta line | trace id (matches LangSmith when tracing is on), latency, model calls, tokens, cost | `trace_id`, `usage` |
+| Concept link | The lesson for what just happened, in your private learning site | — |
+
+- **Example chips** load the trap questions: a fake CVE, a real CVE that is not in KEV, a count,
+  a false premise, an out-of-scope CVSS question, a follow-up, and a ticket request.
+- **Conversations:** the page keeps one `thread_id` per conversation, so follow-ups ("And what
+  is its due date?") work. **New conversation** starts a fresh thread.
+- **Human approval:** "Open a ticket…" pauses the agent. Approve, edit the summary, or reject
+  with a reason; the decision goes to `POST /api/tickets/pending/{thread}/decision`.
+- **Errors explained:** 401 (bad key, see Settings), 429 (rate limit: the button counts down
+  `Retry-After`), 402 (spend cap), 409 (decide the pending ticket first), 502 (agent down),
+  504 (agent too slow: the gateway's `read-timeout` is 180 s), 500 with a local model (is Ollama running?).
+- **Header pills** read `GET /status`, a gateway endpoint outside `/api/**`: no key, no
+  rate-limit token, and it reports the agent's model.
+- Local models are slow: expect 30–120 s per question on a 16 GB Mac; the card shows elapsed seconds.
+
+The page is one static file, `gateway/src/main/resources/static/index.html`, served by Spring
+Boot from the classpath (no frontend framework). Same origin as `/api`, so no CORS setup.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Fix |

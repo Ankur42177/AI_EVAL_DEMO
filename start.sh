@@ -114,6 +114,7 @@ for _ in $(seq 1 30); do
     echo "Ready. pid $(cat "$PID_FILE")"
     echo "  Explorer:      http://$HOST:$PORT/"
     echo "  Learning site: file://$ROOT/learning/index.html"
+    if $WITH_GATEWAY; then echo "  Ask the agent: http://127.0.0.1:8080/   (Ask UI via the Spring Boot gateway)"; fi
     echo "  Stop with:     ./stop.sh"
     if $OPEN_BROWSER; then
       open -a "Google Chrome" "http://$HOST:$PORT/" "$ROOT/learning/index.html" 2>/dev/null \
