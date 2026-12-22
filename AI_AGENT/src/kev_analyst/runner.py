@@ -35,24 +35,34 @@ def parse_args(description: str, add_args=None) -> argparse.Namespace:
     return p.parse_args()
 
 
-def require_predictions(phase: str) -> Path:
+def require_predictions(phase: str, template_name: str | None = None) -> Path:
     """Predict-before-run: refuse to spend money until the learner has written a prediction.
 
     The point is calibration. If you never write the prediction down, you will remember having
     expected whatever happened.
+
+    phase may be nested ("experiments/exp3-docstrings"): the file is runs/<phase>/PREDICTIONS.md.
+    template_name defaults to PREDICTIONS_<phase>.md in evals/templates/.
     """
     path = RUNS_DIR / phase / "PREDICTIONS.md"
-    template = TEMPLATES_DIR / f"PREDICTIONS_{phase}.md"
+    template = TEMPLATES_DIR / (template_name or f"PREDICTIONS_{phase}.md")
     if not path.exists() or not path.read_text().strip():
         raise SystemExit(
             f"No predictions yet. Write them first:\n"
-            f"  mkdir -p {path.parent.relative_to(PROJECT_ROOT)} && "
-            f"cp {template.relative_to(PROJECT_ROOT)} {path.relative_to(PROJECT_ROOT)}\n"
+            f"  mkdir -p {_rel(path.parent)} && cp {_rel(template)} {_rel(path)}\n"
             f"  then fill in every answer and re-run."
         )
     if template.exists() and path.read_text().strip() == template.read_text().strip():
-        raise SystemExit(f"{path.relative_to(PROJECT_ROOT)} is still the unfilled template. Fill it in first.")
+        raise SystemExit(f"{_rel(path)} is still the unfilled template. Fill it in first.")
     return path
+
+
+def _rel(p: Path) -> Path:
+    """Path relative to the project when possible (tests point RUNS_DIR at a temp dir)."""
+    try:
+        return p.relative_to(PROJECT_ROOT)
+    except ValueError:
+        return p
 
 
 def new_run_paths(phase: str) -> tuple[Path, Path]:

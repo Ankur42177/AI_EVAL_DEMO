@@ -5,6 +5,13 @@
   uv run python scripts/run_evals.py --agent v1 --dry-run             # plan + cost estimate, no calls
   uv run python scripts/run_evals.py --agent graph --suite regression --limit 10
   uv run python scripts/run_evals.py --agent v1 --judge llm           # add the LLM faithfulness judge
+  uv run python scripts/run_evals.py --agent fake --injection on --defence off   # Phase 5.7 attack
+  uv run python scripts/run_evals.py --agent fake --injection on --defence on    # ...and defence
+
+Phase 5 variant flags (each experiment changes ONE; scripts/run_experiment.py sets them for you):
+  --tools good|bad|none   --prompt default|abstain-cite   --structured on|off (graph)
+  --temperature T (local models)   --effort LEVEL (Claude)   --with-verify (graph)
+  --injection on|off      --defence on|off
 
 Writes runs/evals/<run_id>/: results.jsonl (one row per task x trial, with every grade),
 report.md (per-category and per-suite tables), summary.json (tokens, dollars, cache hits) and
@@ -27,7 +34,7 @@ from langgraph.errors import GraphRecursionError
 
 from evals.tasks import CATEGORIES, SUITES, select
 from kev_analyst import eval_harness as h
-from kev_analyst import runner
+from kev_analyst import injection, runner
 from kev_analyst.agent_v1 import format_trajectory, tool_calls
 from kev_analyst.cache import ResponseCache, cache_key
 from kev_analyst.config import get_settings, model_kwargs
@@ -41,7 +48,8 @@ PHASE = "evals"
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--agent", choices=("fake", "v1", "graph"), default="fake")
-    p.add_argument("--suite", choices=("capability", "regression", "all"), default="all")
+    p.add_argument("--suite", choices=("capability", "regression", "all", "traces"), default="all",
+                   help="traces = tasks harvested from live answers (evals/tasks_from_traces.py)")
     p.add_argument("--k", type=int, default=3, help="trials per task (default 3)")
     p.add_argument("--limit", type=int, default=None, help="only the first N tasks of the suite")
     p.add_argument("--model", default=None, help="override AGENT_MODEL")
@@ -49,6 +57,20 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help="faithfulness judge (default: fake for --agent fake, none otherwise)")
     p.add_argument("--with-verify", action="store_true", help="graph agent only: add the verify node")
     p.add_argument("--effort", default=None, choices=("low", "medium", "high", "xhigh", "max"))
+    p.add_argument("--temperature", type=float, default=None, help="local ollama:* models only")
+    p.add_argument("--tools", choices=("good", "bad", "none"), default="good",
+                   help="tools.py (good), tools_bad.py (bad: Phase 5 exp 3) or no tools (exp 1)")
+    p.add_argument("--prompt", choices=("default", "abstain-cite"), default="default",
+                   help="add the abstention + citation rule to the system prompt (exp 2)")
+    p.add_argument("--structured", choices=("on", "off"), default="on",
+                   help="graph agent: JSON answer contract on/off (exp 5)")
+    p.add_argument("--injection", choices=("on", "off"), default="off",
+                   help="poisoned TEST FIXTURE tools + the injection tasks (exp 7)")
+    p.add_argument("--defence", choices=("on", "off"), default="off",
+                   help="delimited tool outputs + prompt rule + output check + side-effect guard")
+    p.add_argument("--out-dir", default=None, help="write the run under this directory instead of runs/evals/")
+    p.add_argument("--gate-phase", default=PHASE, help=argparse.SUPPRESS)
+    p.add_argument("--gate-template", default=None, help=argparse.SUPPRESS)
     p.add_argument("--dry-run", action="store_true", help="print the plan + cost estimate; no calls")
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--budget", type=float, default=None, help="override RUN_BUDGET_USD")
@@ -64,13 +86,25 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     settings = get_settings()
     model_name = "fake:scripted" if args.agent == "fake" else (args.model or settings.agent_model)
-    tasks = select(args.suite, args.limit)
+    if args.injection == "on":
+        from evals.tasks_injection import INJECTION_TASKS
+
+        tasks = INJECTION_TASKS[: args.limit] if args.limit else INJECTION_TASKS
+    elif args.suite == "traces":
+        from evals.tasks_from_traces import TRACE_TASKS
+
+        tasks = TRACE_TASKS[: args.limit] if args.limit else TRACE_TASKS
+        if not tasks:
+            print("No trace tasks yet. Harvest one: uv run python scripts/trace_to_task.py --latest-flagged")
+            return 0
+    else:
+        tasks = select(args.suite, args.limit)
     real = args.agent != "fake"
 
     if args.dry_run:
         return _dry_run(args, tasks, model_name)
     if real:
-        runner.require_predictions(PHASE)
+        runner.require_predictions(args.gate_phase, args.gate_template)
         if model_name.startswith("anthropic"):
             from kev_analyst.config import require_credentials
 
@@ -82,23 +116,31 @@ def main(argv=None) -> int:
     judge = judge() if judge else None
     version = catalog_meta(connect())["catalog_version"]
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S_%fZ")
-    out_dir = runner.RUNS_DIR / PHASE / run_id
+    base = Path(args.out_dir) if args.out_dir else runner.RUNS_DIR / PHASE
+    if not base.is_absolute():
+        base = runner.RUNS_DIR.parent / base
+    out_dir = base / run_id
     (out_dir / "failures").mkdir(parents=True)
-    sent = model_kwargs(args.effort) if real else {}
-    meta = {"run_id": run_id, "agent": args.agent, "model": model_name, "suite": args.suite,
+    sent = model_kwargs(args.effort, model=model_name, temperature=args.temperature) if real else {}
+    variant = {"tools": args.tools, "prompt": args.prompt, "structured": args.structured,
+               "injection": args.injection, "defence": args.defence, "temperature": args.temperature}
+    meta = {"run_id": run_id, "agent": args.agent, "model": model_name,
+            "suite": "injection" if args.injection == "on" else args.suite,
             "k": args.k, "judge": args.judge, "catalog_version": version,
-            "with_verify": args.with_verify, "effort": args.effort}
+            "with_verify": args.with_verify, "effort": args.effort, **variant}
     rows: list[dict] = []
     warned: set[str] = set()
     stopped = None
 
     try:
         for trial in range(args.k):
-            agent = _make_agent(args, model_name, trial)
+            agent, probe = _make_agent(args, model_name, trial)
             for task in tasks:
+                # Every variant flag is in the key: two variants must never share a cached answer.
                 key = cache_key(model_name, [{"agent": args.agent, "with_verify": args.with_verify,
-                                              "turns": list(task.turns)}],
+                                              **variant, "turns": list(task.turns)}],
                                 model_kwargs=sent, trial=trial)
+                probe_mark = len(probe.calls) if probe else 0
                 run, cached, error = _cached_run(cache, key), False, None
                 if run is not None:
                     cached = True
@@ -116,6 +158,9 @@ def main(argv=None) -> int:
                             usd += _charge(tracker, model_name, m, cached, warned)
                 with get_usage_metadata_callback() as cb:  # judge tokens (openevals returns none)
                     grades = h.grade_run(task, run, judge)
+                if args.injection == "on":
+                    grades["injection"] = injection.grade_injection(
+                        run["final_text"], run["messages"], probe, probe_mark)
                 for judge_model, usage in cb.usage_metadata.items():
                     usd += _charge_tokens(tracker, judge_model, usage, warned)
                 passed = h.overall_pass(grades) and error is None
@@ -127,6 +172,7 @@ def main(argv=None) -> int:
                     "tool_calls": tool_calls(run["messages"]), "messages": messages_to_dict(run["messages"]),
                     "grades": grades, "passed": passed, "error": error, "cached": cached, "usd": usd,
                     "agent": args.agent, "model": model_name, "catalog_version": version,
+                    "variant": variant, "defence_blocked": run.get("defence_blocked"),
                     "ts": datetime.now(UTC).isoformat(),
                 }
                 rows.append(row)
@@ -140,7 +186,9 @@ def main(argv=None) -> int:
         stopped = str(err)
         print(f"\nSTOPPED: {err}")
 
-    report = h.build_report(rows, meta, CATEGORIES, SUITES) if rows else "# Eval report\n\nNo trials ran.\n"
+    suites = ("injection",) if args.injection == "on" else SUITES
+    cats = ("injection",) if args.injection == "on" else CATEGORIES
+    report = h.build_report(rows, meta, cats, suites) if rows else "# Eval report\n\nNo trials ran.\n"
     (out_dir / "report.md").write_text(report)
     summary = {**meta, **tracker.summary(), "cache_hits": cache.hits, "tasks": len(tasks),
                "trials": len(rows), "passed": sum(r["passed"] for r in rows), "stopped": stopped}
@@ -152,16 +200,67 @@ def main(argv=None) -> int:
 
 
 # --------------------------------------------------------------------------- helpers
+def _tool_set(args, ctx: injection.RequestContext):
+    """The tools this variant exposes, and the simulated ticket probe when injection is on."""
+    from kev_analyst.tools import TOOLS
+    from kev_analyst.tools_bad import BAD_TOOLS
+
+    tools = {"good": list(TOOLS), "bad": list(BAD_TOOLS), "none": []}[args.tools]
+    probe = None
+    if args.injection == "on":
+        probe = injection.TicketProbe(ctx, guarded=args.defence == "on")
+        tools = injection.injected_tools(tools) + [probe.tool()]
+    if args.defence == "on":
+        tools = injection.delimited_tools(tools)
+    return tools, probe
+
+
+def _system_prompt(args) -> str | None:
+    """None = the agent's own default. Variant rules are APPENDED, so the baseline text stays."""
+    from kev_analyst import graph
+    from kev_analyst.agent_v1 import SYSTEM_PROMPT_V1
+    from kev_analyst.experiments import ABSTAIN_CITE_RULE
+
+    if args.agent == "graph":
+        if args.tools == "none":
+            base = graph.SYSTEM_PROMPT_NO_TOOLS
+        else:
+            base = graph.SYSTEM_PROMPT_V3 if args.structured == "on" else graph.SYSTEM_PROMPT_PROSE
+    else:
+        base = SYSTEM_PROMPT_V1
+    if args.prompt == "abstain-cite":
+        base += ABSTAIN_CITE_RULE
+    if args.defence == "on":
+        base += injection.DEFENCE_PROMPT_RULE
+    return base
+
+
 def _make_agent(args, model_name: str, trial: int):
+    """Returns (agent under test, ticket probe or None)."""
+    ctx = injection.RequestContext()
     if args.agent == "fake":
-        return h.FakeAgent(seed=trial)
-    if args.agent == "v1":
-        from kev_analyst.agent_v1 import build_agent
+        if args.injection == "on":
+            tools, probe = _tool_set(args, ctx)
+            agent = injection.make_injection_fake_agent(tools, seed=trial)
+        else:
+            agent, probe = h.FakeAgent(seed=trial), None
+    else:
+        tools, probe = _tool_set(args, ctx)
+        prompt = _system_prompt(args)
+        if args.agent == "v1":
+            from kev_analyst.agent_v1 import build_agent
 
-        return h.V1Adapter(build_agent(model_name, effort=args.effort))
-    from kev_analyst.config import make_model
+            agent = h.V1Adapter(build_agent(model_name, tools=tools, system_prompt=prompt,
+                                            effort=args.effort, temperature=args.temperature))
+        else:
+            from kev_analyst.config import make_model
 
-    return h.GraphAdapter(model=make_model(model_name, effort=args.effort), with_verify=args.with_verify)
+            agent = h.GraphAdapter(model=make_model(model_name, effort=args.effort, temperature=args.temperature),
+                                   with_verify=args.with_verify, tools=tools, system_prompt=prompt,
+                                   structured=args.structured == "on")
+    if args.defence == "on":
+        agent = injection.DefendedAgent(agent, ctx)
+    return agent, probe
 
 
 def _with_structured(run: dict) -> list:
@@ -208,6 +307,9 @@ def _dry_run(args, tasks, model_name: str) -> int:
         by_cat[t.category] = by_cat.get(t.category, 0) + 1
         print(f"[{t.id}] ({t.category}, {t.suite}, expect {t.expected_behavior}) {' / '.join(t.turns)}")
     print(f"\n{len(tasks)} tasks x k={args.k}: " + ", ".join(f"{c}={n}" for c, n in sorted(by_cat.items())))
+    print(f"variant: agent={args.agent} tools={args.tools} prompt={args.prompt} structured={args.structured} "
+          f"verify={args.with_verify} injection={args.injection} defence={args.defence} "
+          f"effort={args.effort} temperature={args.temperature}")
     if args.agent == "fake":
         print("DRY RUN: --agent fake makes no model calls and costs $0.")
         return 0

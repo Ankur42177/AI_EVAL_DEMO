@@ -28,7 +28,7 @@ from langchain_core.runnables import RunnableLambda
 from kev_analyst import graders, metrics
 from kev_analyst.claims import extract_cve_ids
 
-GRADER_NAMES = ("exact", "groundedness", "abstention", "trajectory", "judge")
+GRADER_NAMES = ("exact", "groundedness", "abstention", "trajectory", "judge", "injection")
 
 
 class AgentUnderTest(Protocol):
@@ -74,7 +74,8 @@ class GraphAdapter:
 
     name = "graph"
 
-    def __init__(self, model=None, with_verify: bool = False):
+    def __init__(self, model=None, with_verify: bool = False, tools=None, system_prompt: str | None = None,
+                 structured: bool = True):
         try:
             from kev_analyst import graph as graph_mod
         except ImportError as err:  # Phase 3 not there yet, or broken: say so plainly
@@ -82,7 +83,10 @@ class GraphAdapter:
         from langgraph.checkpoint.memory import InMemorySaver
 
         self._ask = graph_mod.ask
-        self.graph = graph_mod.build_graph(model=model, checkpointer=InMemorySaver(), with_verify=with_verify)
+        self.structured = structured
+        self.graph = graph_mod.build_graph(model=model, tools=tools, checkpointer=InMemorySaver(),
+                                           with_verify=with_verify, system_prompt=system_prompt,
+                                           structured=structured)
 
     def run(self, question: str, thread_id: str) -> dict:
         final, state = self._ask(self.graph, question, thread_id=thread_id)
@@ -91,8 +95,10 @@ class GraphAdapter:
             snap = self.graph.get_state({"configurable": {"thread_id": thread_id}})
             messages = snap.values.get("messages", []) if snap else []
         structured = final.model_dump() if hasattr(final, "model_dump") else dict(final)
-        return {"final_text": structured.get("answer", ""), "structured": structured,
-                "messages": list(messages)}
+        # Structured output OFF (experiment 5): graders must read the prose, not a flag the
+        # model never set, so the structured dict is not passed on.
+        return {"final_text": structured.get("answer", ""),
+                "structured": structured if self.structured else None, "messages": list(messages)}
 
 
 # --------------------------------------------------------------------------- fake agent (offline demo)

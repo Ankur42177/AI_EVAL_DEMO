@@ -36,7 +36,12 @@ def get_settings() -> Settings:
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 MAX_TOKENS = 16_000  # non-streaming default recommended for Claude; KEV answers are short
-OLLAMA_MAX_TOKENS = 2_048  # local models are slow per token; KEV answers are short
+# Laptop-friendly local profile (measured 2026-12-22 on a 16 GB Mac, qwen3:1.7b through the real
+# agent): 1.5 GB loaded, 1.2-1.6 s per full tool-calling answer. Thinking is what makes local
+# models slow (qwen3:8b with thinking: 5.6 GB, 30-60 s), so it is off by default.
+OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_NUM_PREDICT", "256"))  # KEV answers are short
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))  # 2048 saves 0.3 GB but can cut long tool outputs
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "10m")  # stay loaded between questions: no reload delay
 LOCAL_PROVIDERS = ("ollama",)  # run on this machine: free, no API key
 
 
@@ -88,9 +93,13 @@ def ollama_reasoning(model: str) -> bool:
     process this..."). With the library default (None) it arrives inside <think> tags. Either
     way a grader would score scratch work as claims. reasoning=True moves the thinking to
     additional_kwargs['reasoning_content'] and leaves a clean answer, at the same speed.
-    So 'auto' (default) sends True whenever Ollama reports the 'thinking' capability.
+    'auto' sends True whenever Ollama reports the 'thinking' capability.
+
+    Default is 'off' (fast profile): thinking costs up to num_predict tokens per call, which is
+    what made qwen3:8b take 30-60 s. Measured on qwen3:1.7b with Ollama 0.40.17, reasoning=False
+    gives clean answers in about 1.5 s. Set OLLAMA_REASONING=auto to trade speed for thinking.
     """
-    mode = os.getenv("OLLAMA_REASONING", "auto").lower()
+    mode = os.getenv("OLLAMA_REASONING", "off").lower()
     if mode in ("on", "true", "1"):
         return True
     if mode in ("off", "false", "0"):
@@ -117,7 +126,12 @@ def model_kwargs(
     if model is not None and is_local(model):
         if effort is not None:
             raise ValueError("effort is a Claude-only setting; for local models vary --temperature")
-        kwargs: dict = {"num_predict": OLLAMA_MAX_TOKENS, "reasoning": ollama_reasoning(model)}
+        kwargs: dict = {
+            "num_predict": OLLAMA_MAX_TOKENS,
+            "num_ctx": OLLAMA_NUM_CTX,
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+            "reasoning": ollama_reasoning(model),
+        }
         if temperature is not None:
             kwargs["temperature"] = temperature
         return kwargs

@@ -70,7 +70,7 @@ AI_AGENT_EVAL/
 │   ├── LEARNING.md            concepts, mental models, gotchas
 │   ├── EXPERIMENTS.md         hypothesis → single change → before/after → conclusion
 │   └── INTERVIEW_NOTES.md     STAR stories with real numbers
-└── gateway/                   (planned, Phases 6–7) Spring Boot gateway + ticket service
+└── gateway/                   Spring Boot gateway + ticket service + Ask UI (Phases 6–7)
 ```
 
 ## Phases
@@ -78,11 +78,11 @@ AI_AGENT_EVAL/
 - [x] **0. Data and ground truth**: frozen snapshot, SQLite, query functions, differential tests
 - [~] **1. Baseline**: raw LLM, no tools (the control group). Code ready, tested offline; real run pending (API key + your predictions)
 - [~] **2. First agent** with `create_agent`: tool-design lessons. Code ready, tested offline; real run pending
-- [ ] **3. Rebuild in LangGraph**: state, checkpointers, streaming, verify node
-- [ ] **4. Eval harness**: graders, pass@k / pass^k, judge calibration
-- [ ] **5. Hallucination-reduction experiments**: one variable at a time
-- [ ] **6. Guardrails + human-in-the-loop**: middleware, interrupts, Spring Boot ticket service
-- [ ] **7. Ship it**: FastAPI + Spring Boot gateway, CI, Docker, Render
+- [x] **3. Rebuild in LangGraph**: state, checkpointers, streaming. The verify node is your [ME] exercise
+- [x] **4. Eval harness**: 44 tasks, graders, k trials, judge calibration. Groundedness and pass@k / pass^k are [ME]
+- [~] **5. Hallucination-reduction experiments**: all 7 runnable (`scripts/run_experiment.py`, prompt-injection fixture + defences). Real runs pending your predictions
+- [x] **6. Guardrails + human-in-the-loop**: middleware, interrupts, Spring Boot ticket service
+- [x] **7. Ship it**: FastAPI + Spring Boot gateway, online eval sampling, trace-to-task flywheel, CI, Docker, Render (not deployed)
 - [ ] **8. Wrap-up**: results table, interview notes
 
 ## Quickstart

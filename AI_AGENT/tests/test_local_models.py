@@ -57,7 +57,8 @@ def test_unknown_claude_price_still_raises():
 def test_model_kwargs_local(monkeypatch):
     monkeypatch.setenv("OLLAMA_REASONING", "off")
     kw = model_kwargs(model="ollama:qwen3:8b")
-    assert kw == {"num_predict": config.OLLAMA_MAX_TOKENS, "reasoning": False}
+    assert kw == {"num_predict": config.OLLAMA_MAX_TOKENS, "num_ctx": config.OLLAMA_NUM_CTX,
+                  "keep_alive": config.OLLAMA_KEEP_ALIVE, "reasoning": False}
     assert model_kwargs(model="ollama:qwen3:8b", temperature=0.0)["temperature"] == 0.0
     monkeypatch.setenv("OLLAMA_REASONING", "on")
     assert model_kwargs(model="ollama:qwen3:8b")["reasoning"] is True
@@ -66,7 +67,7 @@ def test_model_kwargs_local(monkeypatch):
 def test_reasoning_auto_follows_model_capability(monkeypatch):
     """auto: thinking-capable models get reasoning=True so scratch work never reaches the
     answer text (measured: qwen3 with reasoning=False still thinks, inline)."""
-    monkeypatch.delenv("OLLAMA_REASONING", raising=False)
+    monkeypatch.setenv("OLLAMA_REASONING", "auto")
     caps = {"qwen3:8b": frozenset({"tools", "thinking"}), "llama3.1:8b": frozenset({"tools"})}
     monkeypatch.setattr(config, "ollama_capabilities", lambda tag: caps.get(tag, frozenset()))
     assert config.ollama_reasoning("ollama:qwen3:8b") is True
@@ -95,7 +96,7 @@ def test_make_model_local_builds_chat_ollama_without_network(monkeypatch):
 
     m = config.make_model("ollama:qwen3:8b", temperature=0.2)
     assert isinstance(m, ChatOllama)
-    assert (m.model, m.num_predict, m.reasoning, m.temperature) == ("qwen3:8b", 2048, False, 0.2)
+    assert (m.model, m.num_predict, m.reasoning, m.temperature) == ("qwen3:8b", config.OLLAMA_MAX_TOKENS, False, 0.2)
 
 
 def test_require_credentials_local_needs_server_not_key(monkeypatch):
@@ -135,3 +136,12 @@ def test_live_local_tool_call():
     msgs = ask(agent, "Use the get_cve tool to look up CVE-2021-44228 and tell me its vendor.")
     tool_outputs = [m.content for m in msgs if isinstance(m, ToolMessage)]
     assert any('"FOUND"' in out and "Apache" in out for out in tool_outputs), msgs
+
+
+def test_default_profile_is_fast_and_small(monkeypatch):
+    """Laptop profile: thinking off, short outputs, 4K context (1.5 GB, ~1.5 s on qwen3:1.7b)."""
+    monkeypatch.delenv("OLLAMA_REASONING", raising=False)
+    kw = model_kwargs(model="ollama:qwen3:1.7b")
+    assert kw["reasoning"] is False
+    assert kw["num_predict"] <= 512
+    assert kw["num_ctx"] == config.OLLAMA_NUM_CTX

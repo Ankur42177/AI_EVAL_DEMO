@@ -183,7 +183,7 @@ Containers instead of scripts: `docker compose up --build` (needs Docker running
 where you ask questions and see *how* the agent answered: every tool call and its result.
 
 ```bash
-AGENT_MODEL=ollama:qwen3:8b ./start.sh --with-ollama --with-gateway   # free local model
+AGENT_MODEL=ollama:qwen3:1.7b ./start.sh --with-ollama --with-gateway   # free local model (~1.5 GB)
 # or: ./start.sh --with-gateway                                       # AGENT_MODEL=fake, instant
 open http://127.0.0.1:8080/
 ```
@@ -216,6 +216,24 @@ The page is one static file, `gateway/src/main/resources/static/index.html`, ser
 Boot from the classpath (no frontend framework). Same origin as `/api`, so no CORS setup.
 
 ---
+
+## Online eval and the data flywheel (Phase 7)
+
+The agent service grades a random sample of live answers **after** it has replied, so you
+never wait for a grader:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ONLINE_EVAL_RATE` | `0.1` | share of answered `/ask` requests that get graded (0 = off, 1 = all) |
+| `ONLINE_EVAL_DIR` | `AI_AGENT/runs/online/` | one `<date>.jsonl` per day (git-ignored: it holds real questions) |
+| `JUDGE_MODEL` | unset | if set, the LLM faithfulness judge also runs (costs money unless it is `ollama:*`) |
+
+```bash
+curl -s localhost:8000/online-eval/summary                    # graded, flagged, per-check counts
+ONLINE_EVAL_RATE=1 AGENT_MODEL=ollama:qwen3:1.7b gateway/stack.sh start   # grade every answer while testing
+cd AI_AGENT && uv run python scripts/trace_to_task.py --latest-flagged   # a flagged answer becomes an eval task
+uv run python scripts/run_evals.py --agent graph --suite traces           # run the harvested tasks
+```
 
 ## Troubleshooting
 

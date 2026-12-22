@@ -57,3 +57,11 @@ def real_conn(snapshot, tmp_path_factory):
     path = tmp_path_factory.mktemp("db") / "kev.db"
     build_db(snapshot, path)
     return connect(path)
+
+
+@pytest.fixture(autouse=True)
+def _online_eval_sandbox(tmp_path, monkeypatch):
+    """Online eval (Phase 7) samples live /ask answers into runs/online/. Tests must never
+    write there: point it at a temp dir. Tests that exercise it set ONLINE_EVAL_RATE=1."""
+    monkeypatch.setenv("ONLINE_EVAL_DIR", str(tmp_path / "online"))
+    monkeypatch.setenv("ONLINE_EVAL_RATE", "0")

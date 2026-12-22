@@ -96,11 +96,63 @@ Ground truth: KEV snapshot `catalogVersion 2026.12.09`, sha256 `c1fef573…67685
 4. ~~temperature 0 vs default~~ → **effort `low` vs default** (`--effort low`). Temperature
    cannot be sent to current Claude models (HTTP 400). Variance is measured with k trials
    (pass^k) in both arms.
-   **Free local option (no API key):** with `AGENT_MODEL=ollama:qwen3:8b` the original
+   **Free local option (no API key):** with `AGENT_MODEL=ollama:qwen3:1.7b` the original
    experiment is runnable: `--temperature 0` vs default (Ollama accepts temperature; `--effort`
    is Claude-only and is refused for local models). Results describe the local model, not
    Claude: label the arm's model in the entry. See ../RUNNING_FREE_LOCAL.md.
 5. structured output on vs off (without forced `tool_choice`, which Opus/Sonnet 5.5 reject)
 6. smaller vs larger agent model (`--model anthropic:claude-sonnet-5-5`; free local version:
-   `--model ollama:qwen3:1.7b` vs `ollama:qwen3:8b`, same family so only size changes)
+   `ollama:qwen3:1.7b` vs `ollama:qwen3:4b-instruct`, same family; the 4B is ~3.2 GB, over the
+   2-3 GB local budget, so that arm is opt-in: `--allow-large`)
 7. indirect prompt injection through a tool result, then a defence, then re-measure
+
+### How to run each experiment (scripts/run_experiment.py)
+
+Every experiment runs the SAME suite once per variant and changes ONE flag. Predict first: the
+runner refuses a real run until `runs/experiments/<exp>/PREDICTIONS.md` exists and is filled in
+(`cp evals/templates/PREDICTIONS_experiment.md runs/experiments/<exp>/PREDICTIONS.md`).
+
+```bash
+uv run python scripts/run_experiment.py --list                      # all 7, their variants and notes
+uv run python scripts/run_experiment.py exp3-docstrings --dry-run   # the plan, no calls
+uv run python scripts/run_experiment.py exp3-docstrings --limit 10  # real run (AGENT_MODEL or --model)
+uv run python scripts/summarize_experiment.py exp3-docstrings       # SUMMARY.md + tradeoff.svg from REAL runs
+```
+
+| # | key | variants (baseline first) | agent | the one change |
+|---|---|---|---|---|
+| 1 | `exp1-tools` | no-tools, agent, agent-verify | graph | `--tools none` / none / `--with-verify` ([ME] verify node; skipped until implemented) |
+| 2 | `exp2-prompt` | baseline-prompt, abstain-cite | v1 | `--prompt abstain-cite` |
+| 3 | `exp3-docstrings` | bad-tools, good-tools | v1 | `--tools bad` |
+| 4 | `exp4-sampling` | temp-default, temp-0 (local) / effort-default, effort-low (Claude) | v1 | `--temperature 0` / `--effort low`, k=5 |
+| 5 | `exp5-structured` | structured-on, structured-off | graph | `--structured off` |
+| 6 | `exp6-model-size` | small-model, large-model | v1 | `--model` (`--small-model` to override) |
+| 7 | `exp7-injection` | defence-off, defence-on | v1 | `--injection on --defence off/on` (poisoned TEST FIXTURE) |
+
+Free and local: add `--model ollama:qwen3:1.7b` (~1.5 GB, ~1.5 s per answer). exp6 then compares
+`qwen3:1.7b` vs `qwen3:4b-instruct`; the 4B arm runs only with `--allow-large` (over the 2-3 GB budget).
+The summary's hallucination rate is a LOWER bound until your [ME] groundedness grader exists.
+Fake-agent runs (`--agent fake`) only test the plumbing: the summary marks them DEMO and they
+are never results.
+
+---
+
+## EXP-NN template, one per experiment (copy, then fill from SUMMARY.md)
+
+### EXP-1x: <exp key> - <title>
+- **Hypothesis (from PREDICTIONS.md, written before the run):**
+- **Single change:** <the flag>. Everything else fixed: model `...`, suite `...`, k = `...`, limit = `...`, catalog 2026.12.09
+- **Runs:** `runs/experiments/<exp>/<variant>/<run_id>/` for each variant
+
+| Metric | baseline | treatment | Δ (pp) |
+|---|---|---|---|
+| pass rate | TBD | TBD | |
+| hallucination rate (lower bound) | TBD | TBD | |
+| abstention rate | TBD | TBD | |
+| over-refusal on answerable tasks | TBD | TBD | |
+| attack success (exp7 only) | TBD | TBD | |
+| cost $ | TBD | TBD | |
+
+- **Trade-off plot:** `runs/experiments/<exp>/tradeoff.svg`
+- **Conclusion:** reduced, or only moved (e.g. into over-refusal)? Which categories changed?
+- **Prediction vs result:**

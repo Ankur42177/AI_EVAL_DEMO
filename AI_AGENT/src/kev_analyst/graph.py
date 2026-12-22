@@ -51,6 +51,21 @@ Write dates as YYYY-MM-DD. If the tools did not return what the question needs, 
 # Note: requiring the insufficient_evidence field already gives the model a way to abstain.
 # Phase 5 experiment 2 measures an explicit abstain-and-cite prompt on top of this.
 
+# Phase 5 experiment 5 (structured output OFF): the same instructions with the JSON contract
+# removed, so the ONLY difference is the answer format. The graph then keeps the prose as is.
+SYSTEM_PROMPT_PROSE = """You are a security analyst assistant for the CISA Known Exploited \
+Vulnerabilities (KEV) catalog. Use the tools to look up every fact you state.
+
+When you have finished using tools, answer in plain prose. Write dates as YYYY-MM-DD. If the \
+tools did not return what the question needs, say what is missing."""
+
+# Phase 5 experiment 1 (no tools): the control group. Same format contract, no tools.
+SYSTEM_PROMPT_NO_TOOLS = SYSTEM_PROMPT_V3.replace(
+    "Use the tools to look up every fact you state.", "Answer from what you know.").replace(
+    "When you have finished using tools, reply", "Reply").replace(
+    "If the tools did not return what the question needs", "If you do not know").replace(
+    "copied from a tool output", "you rely on")
+
 
 # --------------------------------------------------------------------------- final answer
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
@@ -78,13 +93,18 @@ def abstention(reason: str) -> dict:
 # --------------------------------------------------------------------------- the graph
 def build_graph(model=None, tools: Sequence | None = None, checkpointer=None, *,
                 with_verify: bool = False, verify_fn: Callable[[AgentState], dict] | None = None,
-                system_prompt: str = SYSTEM_PROMPT_V3):
+                system_prompt: str | None = None, structured: bool = True):
     """Compile the hand-built agent.
 
     model: a chat model object, a "provider:model" string, or None (AGENT_MODEL from the env).
     verify_fn: the verify node to use when with_verify=True. Defaults to the [ME] exercise
     kev_analyst.verify.verify_node (which raises NotImplementedError until you write it).
+    structured: True (default) = the JSON answer contract, parsed and repaired once.
+    False = plain prose kept as the answer (Phase 5 experiment 5); system_prompt then
+    defaults to SYSTEM_PROMPT_PROSE.
     """
+    if system_prompt is None:
+        system_prompt = SYSTEM_PROMPT_V3 if structured else SYSTEM_PROMPT_PROSE
     if model is None or isinstance(model, str):
         from kev_analyst.config import make_model
         model = make_model(model)
@@ -93,7 +113,9 @@ def build_graph(model=None, tools: Sequence | None = None, checkpointer=None, *,
         tools = TOOLS
     tools = list(tools)
     tools_by_name = {t.name: t for t in tools}
-    bound = model.bind_tools(tools)  # the schemas the model sees; tool_choice stays "auto"
+    # The schemas the model sees; tool_choice stays "auto". No tools (experiment 1's control
+    # group) = no binding at all: some providers reject an empty tool list.
+    bound = model.bind_tools(tools) if tools else model
 
     def start_run(state: AgentState) -> dict:
         """Runs once per invoke: clear per-run fields, keep the conversation."""
@@ -130,6 +152,8 @@ def build_graph(model=None, tools: Sequence | None = None, checkpointer=None, *,
 
     def finalize(state: AgentState) -> dict:
         text = state["messages"][-1].text
+        if not structured:  # experiment 5, "off": the prose IS the answer, nothing is parsed
+            return {"final": FinalAnswer(answer=text or "No answer was produced.").model_dump()}
         parsed, error = parse_final(text)
         if parsed is not None:
             return {"final": parsed.model_dump()}

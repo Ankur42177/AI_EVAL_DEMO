@@ -48,7 +48,7 @@ if $WITH_OLLAMA; then
     echo "-> Ollama is already running at $OLLAMA_URL (not started by this script; left alone)"
   else
     echo "-> Starting Ollama (log: .run/ollama.log)"
-    nohup ollama serve >"$RUN_DIR/ollama.log" 2>&1 &
+    OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=10m nohup ollama serve >"$RUN_DIR/ollama.log" 2>&1 &
     echo $! >"$RUN_DIR/ollama.started"
     for _ in $(seq 1 30); do
       curl -fsS "$OLLAMA_URL/api/version" >/dev/null 2>&1 && break

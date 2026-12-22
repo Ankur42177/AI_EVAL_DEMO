@@ -1,13 +1,35 @@
 # Free local mode: run the agent with no API key
 
 **In one sentence:** Ollama runs an open-weight language model on your own Mac, and one env
-var (`AGENT_MODEL=ollama:qwen3:8b`) points the whole project at it: free, private, offline.
+var (`AGENT_MODEL=ollama:qwen3:1.7b`) points the whole project at it: free, private, offline.
 
 **Why should I care?** You can do every hands-on step (predict, run, label, grade, compare)
 today without paying or signing up for anything. The method you learn is the same one you
 would use with Claude. Only the model behind it changes.
 
 ---
+
+## Laptop profile (the default since 2026-12-22)
+
+The goal: the model must not slow the Mac down (at most 2-3 GB of memory) and must answer in
+2-3 seconds. Measured on this 16 GB Mac with warm models, through the real tool-calling agent:
+
+| Model | Role | Memory loaded (`ollama ps`) | Time per full answer |
+|---|---|---|---|
+| `qwen3:1.7b`, thinking off, 4K context | **Agent (default)** | 1.5 GB | 1.0-2.6 s typical (avg 2.2 s over 8 questions; a long list answer 6.3 s) |
+| `llama3.2:3b` | **Judge (default)**, a different family | 2.6 GB | 1.45 s per verdict |
+| `qwen3:4b-instruct` | Larger agent, opt-in (`--allow-large`) | 3.2 GB | 2.3-2.9 s |
+| `qwen3:8b`, thinking on | Retired default | 5.6 GB | 30-60 s |
+
+Why it is fast: **thinking off** (`OLLAMA_REASONING=off`, the biggest lever), short replies
+(`OLLAMA_NUM_PREDICT=256`), a 4K context (`OLLAMA_NUM_CTX=4096`) and `OLLAMA_KEEP_ALIVE=10m` so the
+model is not reloaded between questions. Load one model at a time; set
+`OLLAMA_MAX_LOADED_MODELS=1` before `ollama serve` to enforce it.
+
+**The trade-off: small is fast, not accurate.** With tools, qwen3:1.7b still wrote 2023-05-01 for
+CVE-2021-44228 although the tool returned 2021-12-10, read `returned: 10` as a total, and turned
+`catalog_version: 2026.12.09` into an invented date. That is what the graders and the verify node
+are for. The sections below describe the earlier 8B setup and its measurements, kept for reference.
 
 ## Quick start
 
@@ -18,8 +40,8 @@ ollama list                       # see which models are on this Mac
 
 cd AI_AGENT
 cp .env.example .env              # then, in .env, swap to the "free local mode" lines:
-#   AGENT_MODEL=ollama:qwen3:8b
-#   JUDGE_MODEL=ollama:llama3.1:8b
+#   AGENT_MODEL=ollama:qwen3:1.7b
+#   JUDGE_MODEL=ollama:llama3.2:3b
 
 uv run pytest -m local -v         # one live check: a local model calls the real get_cve tool
 uv run python scripts/run_phase1.py --dry-run --limit 3   # preview, costs nothing

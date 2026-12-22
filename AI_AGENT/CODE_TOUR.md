@@ -136,6 +136,44 @@ Learning site: **Phase 0** (`learning/index.html#/phase/0`)
 - **Read:** `scripts/label_phase1.py:31` (`auto_hint`). Hints flag CVE IDs that are not in KEV
   and expected values missing from the answer. **You** choose the label and the hallucination type.
 
+## Phases 5 and 7: experiments, prompt injection, online eval, the flywheel
+
+### 17. One variable at a time, as data
+`src/kev_analyst/experiments.py`: the seven Phase 5 experiments. Each variant is just a list of
+`run_evals.py` flags, and the first variant is the baseline. Look at how `exp4-sampling` changes
+with the provider: Claude 5.5 rejects temperature, so Claude runs vary `effort` instead.
+Try: `uv run python scripts/run_experiment.py --list`
+
+### 18. The cache key carries every variant flag
+`scripts/run_evals.py`, the `cache_key(...)` call inside the trial loop. If a flag were missing
+from the key, the "treatment" could be served the baseline's cached answer, and the experiment
+would compare a run with itself.
+
+### 19. The prompt-injection fixture: the snapshot is never touched
+`src/kev_analyst/injection.py`, `_poison` and `injected_tools`: a wrapper edits ONE record's
+description on its way out of the tool. `returned_record_ids` is the key idea of defence (b):
+a CVE counts only if a tool returned it as a `cve_id` field, not if it merely appears in text.
+Try: `uv run python scripts/run_evals.py --agent fake --injection on --defence off`, then `--defence on`
+
+### 20. Defences: probabilistic vs deterministic
+`injection.py`: `DEFENCE_PROMPT_RULE` + `delimited_tools` (prompt level, lowers the odds) vs
+`DefendedAgent` + `TicketProbe(guarded=True)` (code level, cannot be talked out of its rule).
+`tests/test_injection.py` uses a deliberately gullible scripted model to show what (b) guarantees.
+
+### 21. Online eval: grade a sample, after the response
+`src/kev_analyst/api.py`, the `/ask` endpoint: `background.add_task(...)` runs after the response
+is sent. `online_eval.py` checks only what needs no ground truth (cited CVEs came from tools; no
+new facts after a NOT_FOUND). Try: `curl -s localhost:8000/online-eval/summary`
+
+### 22. The code states the side effect, not the model
+`service.py`, `after_decision_message`: after a human approves a ticket, the reply is built from
+the tool result. A local model once said "requires human approval" about a ticket it had just created.
+
+### 23. The flywheel: a bad trace becomes a test
+`scripts/trace_to_task.py` writes into `evals/tasks_from_traces.py`. The expected value is a code
+expression over the snapshot, never the model's answer.
+Try: `uv run python scripts/trace_to_task.py --latest-flagged --dry-run`
+
 ## How this tour will grow
 
 | Phase | New code to read | What you'll try in the explorer / terminal |
@@ -144,9 +182,9 @@ Learning site: **Phase 0** (`learning/index.html#/phase/0`)
 | 2 ✅ code | `tools.py`, `tools_bad.py`, `agent_v1.py`, `scripts/run_phase2.py` | The same FOUND / NOT_FOUND / error contract, now read by the model |
 | 3 | `graph.py`: StateGraph `agent → tools → verify` | Step through a trajectory; see the verify node reject an ungrounded number |
 | 4 | `evals/`: tasks, graders, pass@k | Re-run one failing task; check the expected answer here |
-| 5 | `EXPERIMENTS.md` | One variable per run; before/after tables |
+| 5 ✅ code | `experiments.py`, `injection.py`, `scripts/run_experiment.py`, `summarize_experiment.py` | One variable per run; SUMMARY.md + tradeoff.svg |
 | 6 | middleware + `create_ticket` + interrupt | Approve / edit / reject a ticket |
-| 7 | FastAPI `/ask` + Spring Boot `gateway/` | Call the agent through the Java gateway (API key, rate limit, spend cap) |
+| 7 ✅ code | FastAPI `/ask` + Spring Boot `gateway/` + `online_eval.py` + `trace_to_task.py` | Call the agent through the gateway; read `/online-eval/summary`; harvest a flagged trace |
 
 ## Command cheat sheet
 
@@ -162,5 +200,8 @@ uv run python scripts/run_phase1.py --dry-run    # Phase 1 questions + expected 
 uv run python scripts/run_phase2.py --dry-run    # Phase 2 agent run estimate (free)
 uv run python scripts/run_phase2.py --limit 3 --show 3   # real agent trajectories (needs key + predictions)
 uv run python scripts/label_phase1.py            # label the latest run by hand
+uv run python scripts/run_experiment.py --list   # Phase 5: the seven experiments
+uv run python scripts/run_evals.py --agent fake --injection on --defence on   # injection demo (free)
+uv run python scripts/trace_to_task.py --latest-flagged --dry-run           # flywheel (needs online-eval data)
 uv run uvicorn kev_analyst.explorer:app --host 127.0.0.1 --port 8765 --reload
 ```

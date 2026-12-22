@@ -26,6 +26,12 @@ AI_AGENT/runs/*/*
 !AI_AGENT/runs/evals/*/
 AI_AGENT/runs/evals/*/**
 !AI_AGENT/runs/evals/*/human_labels.jsonl
+# Phase 5 experiments: keep your predictions and the generated summary + plot, not the raw runs
+!AI_AGENT/runs/experiments/*/
+AI_AGENT/runs/experiments/*/**
+!AI_AGENT/runs/experiments/*/PREDICTIONS.md
+!AI_AGENT/runs/experiments/*/SUMMARY.md
+!AI_AGENT/runs/experiments/*/tradeoff.svg
 AI_AGENT/.cache/
 
 # Java / Spring Boot

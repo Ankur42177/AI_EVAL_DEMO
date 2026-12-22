@@ -4,6 +4,7 @@
     GET  /tickets/pending/{thread_id}          the action waiting for human approval, if any
     POST /tickets/pending/{thread_id}/decision approve / edit / reject it
     GET  /tickets                              tickets in the configured store
+    GET  /online-eval/summary                  Phase 7 online eval: graded sample of live answers
     GET  /health                               liveness + which model is configured
 
 Run:  AGENT_MODEL=fake uv run uvicorn kev_analyst.api:app --port 8000
@@ -18,10 +19,10 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from kev_analyst import service
+from kev_analyst import online_eval, service
 from kev_analyst.tickets import get_store
 
 
@@ -76,12 +77,23 @@ def health() -> dict:
 # Sync endpoints: FastAPI runs them in a thread pool, so a slow model call never blocks the
 # event loop. (The tools use one SQLite connection per thread.)
 @app.post("/ask", response_model=AskResponse)
-def ask(body: AskRequest, agent: Agent) -> AskResponse:
+def ask(body: AskRequest, agent: Agent, background: BackgroundTasks) -> AskResponse:
     if body.thread_id and service.pending_action(agent, body.thread_id):
         raise HTTPException(409, "This thread has an action waiting for approval. Decide it first: "
                                  f"POST /tickets/pending/{body.thread_id}/decision")
     result = service.ask(agent, body.question, body.thread_id, model_name())
+    if result.status == "answered" and online_eval.should_sample():
+        # Graded AFTER the response is sent: the user never waits for a grader.
+        background.add_task(online_eval.evaluate_and_store, {
+            "trace_id": result.trace_id, "thread_id": result.thread_id, "question": body.question,
+            "answer": result.answer, "cited_cve_ids": result.cited_cve_ids,
+            "tool_calls": result.tool_calls, "model": model_name()})
     return AskResponse(**asdict(result))
+
+
+@app.get("/online-eval/summary")
+def online_eval_summary(days: int | None = None) -> dict:
+    return online_eval.summary(days)
 
 
 @app.get("/tickets/pending/{thread_id}")

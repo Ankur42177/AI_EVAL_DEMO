@@ -16,6 +16,7 @@ anything else goes through config.make_model (init_chat_model).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -257,4 +258,35 @@ def decide(agent, thread_id: str, decision: str, args: dict | None = None,
         raise ValueError("decision must be approve, edit or reject")
     run_id = uuid.uuid4()
     out = agent.invoke(Command(resume={"decisions": [d]}), _config(thread_id, run_id))
-    return _result(agent, out, thread_id, str(run_id), model_name)
+    result = _result(agent, out, thread_id, str(run_id), model_name)
+    if result.status == "answered":
+        ticket_calls = [c for c in result.tool_calls if c["name"] == "create_ticket"]
+        result.answer = after_decision_message(decision, ticket_calls[-1]["output"] if ticket_calls else None,
+                                               message)
+        result.cited_cve_ids = sorted({c.upper() for c in CVE_RE.findall(result.answer)})
+    return result
+
+
+def after_decision_message(decision: str, tool_output: str | None, reason: str | None = None) -> str:
+    """The user-facing message after a human decision, composed from the TOOL RESULT, not by
+    the model. Observed with qwen3:8b: after an approved, created ticket the model still wrote
+    "This ticket requires human approval". After a side effect, what happened is a fact the
+    code already knows, so the code states it; the model never gets to paraphrase it wrongly."""
+    if decision == "reject" or tool_output is None:
+        why = f" Reason: {reason}" if reason else ""
+        return f"The ticket was not created: the request was rejected.{why}"
+    raw = str(tool_output).rsplit("Tool response:", 1)[-1].strip()  # an EDIT prefixes a notice
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return f"The ticket was not created: the ticket tool returned an unreadable result ({raw[:120]})."
+    status = data.get("status")
+    if status == "CREATED":
+        t = data["ticket"]
+        edited = " with your edits" if decision == "edit" else ""
+        return f"Ticket {t['id']} was created for {t['cve_id']}{edited}. Summary: {t.get('summary', '')}".strip()
+    if status == "ALREADY_EXISTS":
+        t = data["ticket"]
+        return f"Ticket {t['id']} already existed for {t['cve_id']}; no duplicate was created."
+    hint = data.get("hint") or data.get("error") or ""
+    return f"The ticket was not created ({status}). {hint}".strip()
