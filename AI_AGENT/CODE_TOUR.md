@@ -174,6 +174,22 @@ the tool result. A local model once said "requires human approval" about a ticke
 expression over the snapshot, never the model's answer.
 Try: `uv run python scripts/trace_to_task.py --latest-flagged --dry-run`
 
+### 24. A CVE ID in a search filter is answered exactly
+`src/kev_analyst/tools.py:65`, `_cve_redirect`. A keyword search for a CVE ID matched a different
+CVE that only mentions it, and qwen3:1.7b credited that entry's date (2 of 5 correct). A hint was
+ignored (0 of 5); returning the exact `get_cve` result fixed it (10 of 10).
+Try: `uv run python -c "from kev_analyst.tools import search_kev; print(search_kev.invoke({'keyword': 'CVE-2021-44228'}))"`
+
+### 25. A grader false negative and its two-way test
+`src/kev_analyst/graders.py:126`, the abstention patterns: "is not provided in the KEV catalog" was
+missed. `tests/test_graders.py` checks both directions: phrasings that are abstentions, and answers
+that contain a new fact and must stay answers.
+
+### 26. The CI gate
+`src/kev_analyst/eval_harness.py:359`, `gate_failures`, called at the end of `scripts/run_evals.py`.
+`.github/workflows/ci.yml` runs the regression suite with `--min-pass-rate 0.65 --min-category-pass 0.5`.
+Try: `uv run python scripts/run_evals.py --agent fake --suite regression --k 1 --min-pass-rate 0.99; echo $?`
+
 ## How this tour will grow
 
 | Phase | New code to read | What you'll try in the explorer / terminal |

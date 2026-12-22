@@ -27,13 +27,15 @@ jobs:
         run: uv run ruff check
       - name: Unit + integration tests
         run: uv run pytest
-      - name: Regression suite (fake agent, k=1, first 5 tasks)
-        run: |
-          if [ -f scripts/run_evals.py ]; then
-            uv run python scripts/run_evals.py --agent fake --suite regression --k 1 --limit 5
-          else
-            echo "scripts/run_evals.py not present yet; skipping"
-          fi
+      # Quality gate: the scripted fake agent is deterministic and scores 68.2% overall
+      # (15/22 trials) on the regression suite, lowest category 50% (measured 2026-12-22).
+      # The bars sit just below that, so a change that breaks the harness, the graders or the
+      # tasks fails the build (exit 1, with the failing categories printed). Raise them when a
+      # real agent run sets a new baseline.
+      - name: Regression suite gate (fake agent, k=1, all 22 regression tasks)
+        run: >
+          uv run python scripts/run_evals.py --agent fake --suite regression --k 1
+          --min-pass-rate 0.65 --min-category-pass 0.5
 
   gateway:
     runs-on: ubuntu-latest

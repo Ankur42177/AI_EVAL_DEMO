@@ -356,6 +356,32 @@ def grade_run(task, run: dict, judge=None) -> dict[str, dict]:
     return grades
 
 
+def gate_failures(rows: list[dict], min_pass_rate: float | None = None,
+                  min_category_pass: float | None = None) -> list[str]:
+    """CI quality gate: the reasons this run is below the bar (empty list = gate passes).
+
+    pass rate = share of trials whose `passed` is true. min_pass_rate applies to the whole run;
+    min_category_pass to every category that has at least one trial. Rates are 0-1.
+    """
+    if not rows:
+        return ["no trials ran"] if (min_pass_rate is not None or min_category_pass is not None) else []
+    failures = []
+    if min_pass_rate is not None:
+        rate = sum(r["passed"] for r in rows) / len(rows)
+        if rate < min_pass_rate:
+            failures.append(f"overall pass rate {rate:.1%} < {min_pass_rate:.1%}")
+    if min_category_pass is not None:
+        by_cat: dict[str, list[bool]] = {}
+        for r in rows:
+            by_cat.setdefault(r["category"], []).append(bool(r["passed"]))
+        for cat, results in sorted(by_cat.items()):
+            rate = sum(results) / len(results)
+            if rate < min_category_pass:
+                failures.append(f"category {cat}: {rate:.1%} < {min_category_pass:.1%} "
+                                f"({sum(results)}/{len(results)} trials)")
+    return failures
+
+
 def overall_pass(grades: dict[str, dict]) -> bool:
     """A trial passes when every applicable, decided grade passes. UNKNOWN judge verdicts and
     not-yet-implemented [ME] graders don't count either way."""

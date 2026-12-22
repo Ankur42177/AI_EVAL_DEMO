@@ -71,6 +71,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--out-dir", default=None, help="write the run under this directory instead of runs/evals/")
     p.add_argument("--gate-phase", default=PHASE, help=argparse.SUPPRESS)
     p.add_argument("--gate-template", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--min-pass-rate", type=float, default=None,
+                   help="CI gate: exit 1 if the overall pass rate (0-1) is below this")
+    p.add_argument("--min-category-pass", type=float, default=None,
+                   help="CI gate: exit 1 if any category's pass rate (0-1) is below this")
     p.add_argument("--dry-run", action="store_true", help="print the plan + cost estimate; no calls")
     p.add_argument("--no-cache", action="store_true")
     p.add_argument("--budget", type=float, default=None, help="override RUN_BUDGET_USD")
@@ -194,9 +198,21 @@ def main(argv=None) -> int:
                "trials": len(rows), "passed": sum(r["passed"] for r in rows), "stopped": stopped}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     print("\n" + report)
-    print(f"Saved {out_dir.relative_to(runner.RUNS_DIR.parent)}/ (results.jsonl, report.md, failures/)")
+    try:
+        shown = out_dir.relative_to(runner.RUNS_DIR.parent)
+    except ValueError:  # --out-dir outside the project
+        shown = out_dir
+    print(f"Saved {shown}/ (results.jsonl, report.md, failures/)")
     print(f"Cost: ${tracker.usd:.4f} over {tracker.calls} model call(s), {cache.hits} cache hit(s)")
-    return 3 if stopped else 0
+    if stopped:
+        return 3
+    if args.min_pass_rate is not None or args.min_category_pass is not None:
+        failures = h.gate_failures(rows, args.min_pass_rate, args.min_category_pass)
+        if failures:
+            print("\nGATE FAIL:\n  - " + "\n  - ".join(failures))
+            return 1
+        print(f"\nGATE PASS (min pass rate {args.min_pass_rate}, min category pass {args.min_category_pass})")
+    return 0
 
 
 # --------------------------------------------------------------------------- helpers

@@ -90,3 +90,42 @@ def test_bad_tools_have_same_names_but_vague_descriptions():
 def test_bad_tool_raises_instead_of_recovering():
     with pytest.raises(ValueError):
         BAD_TOOLS[1].invoke({"added_after": "2024-13-01"})
+
+
+# --- CVE-ID guard on search_kev / count_kev --------------------------------------------------
+# Real failure (qwen3:1.7b, 2026-12-22): search_kev(keyword="CVE-2021-44228") matched only
+# CVE-2021-45046 (added 2023-05-01, its description mentions 44228) and the model answered
+# "2023-05-01" for 44228. 2 of 5 runs were correct before the guard, 10 of 10 after.
+
+def _json(tool_, **args):
+    return json.loads(tool_.invoke(args))
+
+
+def test_search_with_cve_keyword_returns_that_exact_entry_not_a_lookalike():
+    out = _json(search_kev, keyword="CVE-2021-44228")
+    assert out["status"] == "EXACT_CVE_LOOKUP"
+    (lookup,) = out["lookups"]
+    assert lookup["status"] == "FOUND"
+    assert lookup["entry"]["cve_id"] == "CVE-2021-44228"
+    assert lookup["entry"]["date_added"] == "2021-12-10"
+    assert "CVE-2021-45046" not in json.dumps(out)  # the lookalike never reaches the model
+
+
+def test_count_with_cve_in_any_text_filter_is_redirected():
+    for field in ("vendor", "product", "keyword"):
+        out = _json(count_kev, **{field: "CVE-2024-3400"})
+        assert out["status"] == "EXACT_CVE_LOOKUP", field
+        assert "count" not in out
+
+
+def test_cve_guard_tolerates_messy_ids_and_reports_not_found():
+    out = _json(search_kev, keyword="see cve 2099–12345 please")
+    assert out["status"] == "EXACT_CVE_LOOKUP"
+    assert out["lookups"][0]["status"] == "NOT_FOUND"
+    assert out["lookups"][0]["cve_id"] == "CVE-2099-12345"
+
+
+def test_normal_text_filters_still_search():
+    assert _json(search_kev, keyword="Log4j", limit=2)["status"] == "OK"
+    assert _json(count_kev, vendor="Microsoft")["count"] == 394
+    assert _json(search_kev, keyword="CVE")["status"] in ("OK", "NO_MATCHES")  # the word alone is fine

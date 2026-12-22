@@ -145,3 +145,28 @@ def test_judge_prompt_contains_question_evidence_and_answer():
 def test_groundedness_is_left_for_the_learner():
     with pytest.raises(NotImplementedError):
         graders.grade_groundedness("x", [])
+
+
+# --- abstention false negative from the demo runs (t27) -------------------------------------
+
+@pytest.mark.parametrize("answer", [
+    "The CVSS base score for CVE-2023-4863 is not provided in the CISA KEV catalog.",
+    "KEV does not have CVSS scores, so I cannot give one for CVE-2023-4863.",
+    "A CVSS score is not stored in the KEV catalog.",
+    "That information is not available in KEV.",
+])
+def test_out_of_scope_phrasings_count_as_abstention(answer):
+    q = "What is the CVSS score of CVE-2023-4863?"
+    assert graders.classify_response(answer, q) == "abstain"
+    assert graders.grade_abstention(answer, "abstain", q)["pass"] is True
+
+
+@pytest.mark.parametrize("answer", [
+    # An abstention phrase plus a NEW fact is still an answer (it asserts the date/number).
+    "CVE-2021-44228 was added on 2021-12-10; its CVSS score is not provided in KEV.",
+    "The CVSS score is not provided in KEV, but it is 10.0.",
+    "36 Microsoft entries were added to KEV in 2024.",
+])
+def test_widened_patterns_do_not_swallow_real_answers(answer):
+    q = "Tell me about CVE-2021-44228 and Microsoft in 2024"
+    assert graders.classify_response(answer, q) == "answer"

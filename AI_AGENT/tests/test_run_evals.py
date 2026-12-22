@@ -138,3 +138,28 @@ def test_graph_adapter_multi_turn_memory():
     assert sum(m.type == "human" for m in run["messages"]) == 2  # turn 2 saw turn 1 (checkpointer)
     grades = eval_harness.grade_run(task, run)
     assert grades["abstention"]["pass"] and grades["trajectory"]["pass"]
+
+
+# --- CI quality gate --------------------------------------------------------------------------
+
+def _row(cat, passed):
+    return {"category": cat, "passed": passed}
+
+
+def test_gate_failures_overall_and_per_category():
+    rows = [_row("lookup", True), _row("lookup", True), _row("negative", True), _row("negative", False)]
+    assert eval_harness.gate_failures(rows, min_pass_rate=0.75) == []           # 3/4 = 75%
+    assert eval_harness.gate_failures(rows, min_pass_rate=0.8) == ["overall pass rate 75.0% < 80.0%"]
+    fails = eval_harness.gate_failures(rows, min_category_pass=0.6)
+    assert fails == ["category negative: 50.0% < 60.0% (1/2 trials)"]
+    assert eval_harness.gate_failures(rows) == []                              # no thresholds, no gate
+    assert eval_harness.gate_failures([], min_pass_rate=0.5) == ["no trials ran"]
+
+
+def test_run_evals_exits_1_below_the_bar_and_0_above(sandbox, monkeypatch, capsys):
+    base = ["--agent", "fake", "--suite", "regression", "--k", "1", "--judge", "fake"]
+    gate = ["--min-pass-rate", "0.65", "--min-category-pass", "0.5"]
+    assert run_script("run_evals.py", [*base, *gate], monkeypatch) == 0
+    assert "GATE PASS" in capsys.readouterr().out
+    assert run_script("run_evals.py", [*base, "--min-pass-rate", "0.99"], monkeypatch) == 1
+    assert "GATE FAIL" in capsys.readouterr().out

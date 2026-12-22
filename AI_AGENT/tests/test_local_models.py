@@ -16,7 +16,7 @@ from kev_analyst.cache import cache_key
 from kev_analyst.config import is_local, model_kwargs, provider_of
 from kev_analyst.cost import CostTracker, price_usd
 
-LOCAL_TEST_MODEL = os.getenv("LOCAL_TEST_MODEL", "ollama:qwen3:8b")
+LOCAL_TEST_MODEL = os.getenv("LOCAL_TEST_MODEL", "ollama:qwen3:1.7b")  # laptop profile, 1.5 GB
 
 
 @pytest.mark.parametrize(

@@ -76,13 +76,13 @@ AI_AGENT_EVAL/
 ## Phases
 
 - [x] **0. Data and ground truth**: frozen snapshot, SQLite, query functions, differential tests
-- [~] **1. Baseline**: raw LLM, no tools (the control group). Code ready, tested offline; real run pending (API key + your predictions)
-- [~] **2. First agent** with `create_agent`: tool-design lessons. Code ready, tested offline; real run pending
+- [~] **1. Baseline**: raw LLM, no tools (the control group). Code ready; runs free on local `qwen3:1.7b`. Real run pending your predictions
+- [~] **2. First agent** with `create_agent`: tool-design lessons, CVE-ID guard on search (fixed a real wrong-date hallucination: 2/5 -> 10/10). Real run pending your predictions
 - [x] **3. Rebuild in LangGraph**: state, checkpointers, streaming. The verify node is your [ME] exercise
 - [x] **4. Eval harness**: 44 tasks, graders, k trials, judge calibration. Groundedness and pass@k / pass^k are [ME]
 - [~] **5. Hallucination-reduction experiments**: all 7 runnable (`scripts/run_experiment.py`, prompt-injection fixture + defences). Real runs pending your predictions
 - [x] **6. Guardrails + human-in-the-loop**: middleware, interrupts, Spring Boot ticket service
-- [x] **7. Ship it**: FastAPI + Spring Boot gateway, online eval sampling, trace-to-task flywheel, CI, Docker, Render (not deployed)
+- [x] **7. Ship it**: FastAPI + Spring Boot gateway, online eval sampling, trace-to-task flywheel, CI with a pass-rate gate. Dockerfiles + compose (compose validated; images not built locally), Render blueprint (not deployed)
 - [ ] **8. Wrap-up**: results table, interview notes
 
 ## Quickstart

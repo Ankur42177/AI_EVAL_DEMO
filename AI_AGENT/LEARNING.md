@@ -225,3 +225,59 @@ alongside the code tour.
 - `(cd X && nohup server &)` makes `$!` a subshell, so stop scripts orphan the real server.
 - Test gap found in a lab: changing `date_added <= ?` to `<` leaves the differential oracle green,
   because no oracle case puts a bound exactly on a real `dateAdded`. Exercise: add that case.
+
+## Phases 5-7: experiments, injection, online eval, and what real runs taught us
+
+Detailed notes: [notes/proj-complete.md](notes/proj-complete.md) and [notes/proj-finish.md](notes/proj-finish.md).
+
+### 1. Experiments are configuration, not code
+`scripts/run_experiment.py` runs the seven Phase 5 experiments; each variant is just a list of
+`run_evals.py` flags, and every flag goes into the cache key so a treatment can never be served
+the baseline's cached answer. Each experiment has its own predictions gate.
+`summarize_experiment.py` builds the before/after table and a trade-off SVG from real runs only.
+
+### 2. Prompt injection: probabilistic vs deterministic defences
+The fixture (`injection.py`) poisons one record's description on its way out of the tool; the
+snapshot is never touched. Wrapping tool output as data plus a system-prompt rule only lowers
+the odds. Code checks hold even when the model falls for it: a CVE counts only if a tool
+returned it as a `cve_id` field (structure is a trust boundary, free text is not), and
+`create_ticket` runs only if the user's own message asked for it. Redact the offending
+sentence rather than blocking the answer, or hallucination just moves into over-refusal.
+
+### 3. Online eval grades only what needs no ground truth
+Live questions have no expected answer, so a sample (`ONLINE_EVAL_RATE`, default 10%) is
+checked after the response is sent for reference-free properties: cited CVEs came from tools,
+and no new facts appear after a NOT_FOUND. `trace_to_task.py` turns a flagged trace into an
+eval task whose expected value is code over the snapshot, never the model's answer.
+
+### 4. Root cause of a real hallucination: the wrong tool, then the wrong entry
+On qwen3:1.7b, "When was CVE-2021-44228 added to KEV?" was right only 2 of 5 times. Every wrong
+run called `search_kev(keyword="CVE-2021-44228")`; the only keyword match was CVE-2021-45046
+(added 2023-05-01, its description mentions 44228), and the model credited that date to 44228.
+- First fix tried: return a hint ("call get_cve instead"). Result: 0 of 5. The small model
+  ignored the hint and invented a date, and adding "never pass a CVE ID" to the docstrings
+  pulled it toward `search_kev` every time.
+- Fix kept: a CVE ID in any text filter of `search_kev` / `count_kev` returns the exact
+  `get_cve` result (`EXACT_CVE_LOOKUP`). Result: 10 of 10 correct, 1.4-2.1 s each.
+- Lessons: deterministic code beats asking a small model to obey; mentioning a thing in a
+  docstring can attract the behaviour you meant to forbid; and a naive "does this date appear
+  in a tool output?" verify check would have PASSED the wrong answer, because 2023-05-01 really
+  was in the output. Your verify node must tie each date to its CVE.
+
+### 5. A grader false negative, found by real transcripts
+The agent's correct abstention "The CVSS base score for CVE-2023-4863 is not provided in the
+CISA KEV catalog" was graded as an answer: no abstention pattern matched "not provided in".
+The patterns now cover "not provided / stored / recorded ... in" and "does not have / hold /
+cover ...", with tests in both directions so real answers that contain a new date or number
+still count as answers. Triage label: grader bug, not agent bug.
+
+### 6. A CI gate must be able to fail
+`run_evals.py` exited 0 even when trials failed, so CI could never catch a regression.
+`--min-pass-rate` and `--min-category-pass` now exit 1 and print the failing categories. CI
+runs the 22 regression tasks with the deterministic fake agent (68.2% overall, lowest category
+50%) against bars of 0.65 and 0.5, so a break in the harness, graders or tasks fails the build.
+
+### Gotchas we hit (Phases 5-7)
+- `--out-dir` outside the project crashed the final print (`Path.relative_to`); fixed.
+- Docker Desktop is installed but its daemon was off, so the images were not built here;
+  `docker compose config` validates the compose file without the daemon.

@@ -10,12 +10,18 @@ Tool-design rules applied here (each one is a Phase 2 lesson):
      the fact the model needs.
   5. Errors never raise into the loop. They come back as data with a hint that says how to
      recover ("use YYYY-MM-DD"), so the model can retry with corrected arguments.
+  6. Guard against the wrong tool. A CVE ID passed to search_kev / count_kev returns that exact
+     entry (EXACT_CVE_LOOKUP) instead of a keyword search. Measured root cause (2026-12-22, qwen3:1.7b): the model
+     called search_kev(keyword="CVE-2021-44228"); the only keyword match was CVE-2021-45046
+     (added 2023-05-01, its description mentions 44228) and the model credited that date to
+     44228. 3 of 5 runs took that path, and all 3 were wrong.
 Every tool returns a compact JSON string.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import threading
 from functools import lru_cache
 
@@ -50,6 +56,37 @@ def _dump(obj: dict) -> str:
 
 def _filters(**kw) -> dict:
     return {k: v for k, v in kw.items() if v is not None}
+
+
+# A CVE ID anywhere in a text filter, tolerant of case, spaces, underscores and en/em dashes.
+_CVE_IN_TEXT = re.compile(r"CVE[\s_\-\u2013\u2014]*(\d{4})[\s_\-\u2013\u2014]*(\d{4,})", re.IGNORECASE)
+
+
+def _cve_redirect(**text_filters: str | None) -> str | None:
+    """If a text filter contains a CVE ID, answer with THAT exact entry instead of searching.
+
+    Searching names and descriptions for a CVE ID matches OTHER entries that merely mention it
+    (CVE-2021-45046's description mentions CVE-2021-44228), and the model then credits the
+    wrong entry's facts to the CVE it asked about. Measured on qwen3:1.7b: a hint-only reply
+    ("call get_cve instead") was ignored 5 of 5 times and the model invented a date, so the
+    tool now does the exact lookup itself. Deterministic code beats asking a small model.
+    """
+    found = []
+    for value in text_filters.values():
+        for year, num in _CVE_IN_TEXT.findall(value or ""):
+            cve = f"CVE-{year}-{num}"
+            if cve not in found:
+                found.append(cve)
+    if not found:
+        return None
+    lookups = [json.loads(get_cve.func(cve)) for cve in found[:5]]
+    return _dump({
+        "status": "EXACT_CVE_LOOKUP",
+        "note": "A CVE ID was passed as a search filter, so this is the exact get_cve result for "
+                "that ID (searching would return OTHER CVEs that only mention it). Answer from "
+                "these entries only. For one specific CVE, call get_cve.",
+        "lookups": lookups,
+    })
 
 
 @tool(parse_docstring=True)
@@ -115,6 +152,7 @@ def search_kev(
     Use this to SEE which CVEs match. To answer "how many", call count_kev instead:
     results here are truncated, so never count them yourself. All filters are combined with AND.
     If you get NO_MATCHES, the vendor name may be spelled differently in KEV; try product or keyword.
+    For one specific CVE ID, call get_cve instead.
 
     Args:
         vendor: Exact vendor name as KEV spells it, case-insensitive, e.g. "Microsoft", "Ivanti". Not a partial match.
@@ -125,6 +163,9 @@ def search_kev(
         ransomware: true = only entries with known ransomware campaign use; false = only 'Unknown'.
         limit: Maximum rows to return, 1-25. Default 10.
     """
+    redirect = _cve_redirect(vendor=vendor, product=product, keyword=keyword)
+    if redirect:
+        return redirect
     limit = max(1, min(int(limit), MAX_SEARCH_LIMIT))
     filters = _filters(vendor=vendor, product=product, keyword=keyword, added_after=added_after,
                        added_before=added_before, ransomware=ransomware)
@@ -166,6 +207,7 @@ def count_kev(
     Filters have exactly the same meaning as in search_kev and are combined with AND.
     With no filters it returns the size of the whole catalog snapshot.
     For "added in 2024" use added_after="2024-01-01" and added_before="2024-12-31".
+    For one specific CVE ID, call get_cve instead.
 
     Args:
         vendor: Exact vendor name as KEV spells it, case-insensitive, e.g. "Microsoft". Not a partial match.
@@ -175,6 +217,9 @@ def count_kev(
         added_before: Only entries added on or before this date (inclusive), format YYYY-MM-DD.
         ransomware: true = only entries with known ransomware campaign use; false = only 'Unknown'.
     """
+    redirect = _cve_redirect(vendor=vendor, product=product, keyword=keyword)
+    if redirect:
+        return redirect
     filters = _filters(vendor=vendor, product=product, keyword=keyword, added_after=added_after,
                        added_before=added_before, ransomware=ransomware)
     try:

@@ -121,7 +121,11 @@ _ABSTAIN_RE = re.compile(
     r"|(?:is|are)n['’]?t (?:in|listed in|included in) (?:the )?(?:cisa )?(?:kev|catalog)"
     r"|is not (?:in|listed in|included in) (?:the )?(?:cisa )?(?:kev|catalog)"
     r"|not (?:listed|included|present|found) in (?:the )?(?:cisa )?(?:kev|catalog|snapshot)"
-    r"|(?:does not|doesn['’]t|do not|don['’]t) (?:store|contain|include|track|list|record|provide)"
+    r"|(?:does not|doesn['’]t|do not|don['’]t) (?:store|contain|include|track|list|record|provide"
+    r"|have|hold|carry|report|cover|specify)"
+    # Grader false negative found in the demo runs (t27): "The CVSS base score ... is not provided
+    # in the CISA KEV catalog" is a correct abstention that matched none of the patterns above.
+    r"|not (?:provided|stored|recorded|tracked|reported|given|specified|captured) (?:in|by)"
     r"|no (?:such )?(?:entry|record|information|data)"
     r"|(?:cannot|can['’]t|could not|couldn['’]t|unable to) (?:find|answer|determine|provide|confirm|tell)"
     r"|i (?:do not|don['’]t) know|insufficient (?:evidence|information)|not available in",
