@@ -1,7 +1,6 @@
-"""[ME] Tests for YOUR verify node (src/kev_analyst/verify.py).
+"""Tests for the verify node (src/kev_analyst/verify.py; implemented, was a [ME] exercise).
 
-They fail until you implement find_ungrounded and verify_node. They are deselected from the
-normal test run; run them with:
+They run in every `uv run pytest`, CI included. Only these:
 
     uv run pytest -m me tests/test_verify_me.py -v
 
@@ -36,6 +35,12 @@ def fa(answer, cves=(), insufficient=False):
 # ---------------------------------------------------------------- find_ungrounded
 def test_grounded_answer_passes():
     assert find_ungrounded(fa("CVE-2021-44228 was added to KEV on 2021-12-10.", ["CVE-2021-44228"]), LOG4SHELL) == []
+
+
+def test_written_out_dates_are_checked_too():
+    # real qwen3:1.7b failure: an invented "April 14, 2023" must not slip past verify
+    assert find_ungrounded(fa("CVE-2021-44228 was added on April 14, 2023."), LOG4SHELL) == ["2023-04-14"]
+    assert find_ungrounded(fa("CVE-2021-44228 was added on December 10, 2021."), LOG4SHELL) == []
 
 
 def test_ungrounded_cve_in_text_is_reported():

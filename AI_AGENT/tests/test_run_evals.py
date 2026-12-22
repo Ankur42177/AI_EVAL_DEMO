@@ -56,7 +56,9 @@ def test_fake_agent_full_suite_end_to_end(sandbox, monkeypatch):
     assert len(rows) == 2 * len(TASKS)
     report = (d / "report.md").read_text()
     assert "## By category" in report and "## By suite" in report and "| multi_turn |" in report
-    assert "n/a ([ME])" in report and "n/a (implement metrics.py)" in report
+    # the former [ME] pieces are real now: no "n/a" placeholders in any column
+    assert "n/a" not in report
+    assert all(r["grades"]["groundedness"]["pass"] in (True, False) for r in rows)
     fails = list((d / "failures").glob("*.md"))
     assert len(fails) == sum(not r["passed"] for r in rows) > 0
     assert "Agent bug" in fails[0].read_text()

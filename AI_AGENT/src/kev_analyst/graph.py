@@ -97,8 +97,8 @@ def build_graph(model=None, tools: Sequence | None = None, checkpointer=None, *,
     """Compile the hand-built agent.
 
     model: a chat model object, a "provider:model" string, or None (AGENT_MODEL from the env).
-    verify_fn: the verify node to use when with_verify=True. Defaults to the [ME] exercise
-    kev_analyst.verify.verify_node (which raises NotImplementedError until you write it).
+    verify_fn: the verify node to use when with_verify=True. Defaults to the real
+    kev_analyst.verify.verify_node (implemented; was a [ME] exercise). Tests inject stand-ins.
     structured: True (default) = the JSON answer contract, parsed and repaired once.
     False = plain prose kept as the answer (Phase 5 experiment 5); system_prompt then
     defaults to SYSTEM_PROMPT_PROSE.

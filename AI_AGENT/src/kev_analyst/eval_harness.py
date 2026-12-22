@@ -340,14 +340,9 @@ def tool_outputs(messages: Sequence[BaseMessage]) -> list[str]:
 def grade_run(task, run: dict, judge=None) -> dict[str, dict]:
     messages, answer, question = run["messages"], run["final_text"], task.question
     outputs = tool_outputs(messages)
-    try:
-        grounded = graders.grade_groundedness(answer, outputs, question)
-    except NotImplementedError:
-        grounded = {"pass": None, "applicable": False, "not_implemented": True,
-                    "reason": "n/a (implement graders.grade_groundedness)"}
     grades = {
         "exact": graders.grade_exact(answer, task.expected),
-        "groundedness": grounded,
+        "groundedness": graders.grade_groundedness(answer, outputs, question),
         "abstention": graders.grade_abstention(answer, task.expected_behavior, question, run.get("structured")),
         "trajectory": graders.grade_trajectory(messages, question, task.expected_tools),
     }
@@ -383,15 +378,13 @@ def gate_failures(rows: list[dict], min_pass_rate: float | None = None,
 
 
 def overall_pass(grades: dict[str, dict]) -> bool:
-    """A trial passes when every applicable, decided grade passes. UNKNOWN judge verdicts and
-    not-yet-implemented [ME] graders don't count either way."""
+    """A trial passes when every applicable, decided grade passes. UNKNOWN judge verdicts
+    don't count either way."""
     return all(g["pass"] for g in grades.values() if g.get("applicable", True) and g["pass"] is not None)
 
 
 # --------------------------------------------------------------------------- report
 def _ratio(grades: list[dict]) -> str:
-    if grades and all(g.get("not_implemented") for g in grades):
-        return "n/a ([ME])"
     decided = [g for g in grades if g.get("applicable", True) and g["pass"] is not None]
     unknown = sum(1 for g in grades if g.get("applicable", True) and g["pass"] is None)
     if not decided:
@@ -404,12 +397,8 @@ def _k_metrics(rows: list[dict]) -> tuple[str, str, str]:
     by_task: dict[str, list[bool]] = defaultdict(list)
     for r in rows:
         by_task[r["task_id"]].append(r["passed"])
-    try:
-        vals = [(metrics.pass_at_k(len(v), sum(v), 1), metrics.pass_at_k(len(v), sum(v), len(v)),
-                 metrics.pass_hat_k(len(v), sum(v), len(v))) for v in by_task.values()]
-    except NotImplementedError:
-        na = "n/a (implement metrics.py)"
-        return na, na, na
+    vals = [(metrics.pass_at_k(len(v), sum(v), 1), metrics.pass_at_k(len(v), sum(v), len(v)),
+             metrics.pass_hat_k(len(v), sum(v), len(v))) for v in by_task.values()]
     return tuple(f"{sum(x[i] for x in vals) / len(vals):.2f}" for i in range(3))  # type: ignore[return-value]
 
 

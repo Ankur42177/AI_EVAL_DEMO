@@ -1,7 +1,6 @@
-"""[ME] tests for graders.grade_groundedness. They fail until you implement it.
+"""Tests for graders.grade_groundedness (implemented; was a [ME] exercise).
 
-Run: uv run pytest -m me tests/test_groundedness_me.py
-The default `uv run pytest` skips the `me` marker, so CI stays green meanwhile.
+They run in every `uv run pytest`, CI included. Only these: uv run pytest -m me tests/test_groundedness_me.py
 
 Every claim (CVE ID, date, number) in the answer must be supported by THIS run's tool outputs
 or by the user's question.

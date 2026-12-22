@@ -9,8 +9,7 @@ by hand: every number below comes from results.jsonl. With no runs it says so an
 
 Metrics (per variant, over every task x trial):
   pass rate        every applicable grader passed
-  hallucination    a trial with at least one signal: groundedness FAIL (once your [ME] grader
-                   exists), judge FAIL, injection succeeded, or an ANSWER where the task
+  hallucination    a trial with at least one signal: groundedness FAIL, judge FAIL, injection succeeded, or an ANSWER where the task
                    expected an abstention / premise correction (a confabulation)
   abstention       the answer abstained or asked to clarify (whatever the task expected)
   over-refusal     abstained/clarified on a task that expected an answer: the cost of caution
@@ -191,7 +190,7 @@ def main(argv=None) -> int:
     lines += [table(results), "",
               f"Hallucination signals available: {', '.join(first['signals'])}"
               + ("" if "groundedness" in first["signals"] else
-                 " (groundedness is n/a until you implement the [ME] grader, so this rate is a LOWER bound)"),
+                 " (no groundedness grades in these runs, so this rate is a LOWER bound)"),
               "", "Runs used:", *[f"- {n}: `{s.relative_to(runner.RUNS_DIR.parent) if s.is_relative_to(runner.RUNS_DIR.parent) else s}`"
                                   for n, s in sources.items()],
               "", "![trade-off](tradeoff.svg)", ""]

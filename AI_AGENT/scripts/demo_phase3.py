@@ -96,8 +96,8 @@ def resume() -> None:
         print(f"   {type(m).__name__:<12} {short(m.text, 90)}")
     answer, state = ask(g, "And what was its due date?", thread_id=RESUME_THREAD)
     print(f"Process 2 answered: {answer.answer}  (thread now has {len(state['messages'])} messages)")
-    print("Note: this run made no tool call, so its evidence is empty. The [ME] verify node "
-          "would reject 2021-12-24 here, which is exactly why evidence is per run.")
+    print("Note: this run made no tool call, so its evidence is empty. The verify node "
+          "(with_verify=True) would reject 2021-12-24 here, which is exactly why evidence is per run.")
     saver.conn.close()
 
 

@@ -223,8 +223,10 @@ alongside the code tour.
 - Reusing an idempotency key with a different body returned the old ticket. It is now a 409.
 - The output guard read "No ticket was created" as a claim that one was. Negated sentences are now ignored.
 - `(cd X && nohup server &)` makes `$!` a subshell, so stop scripts orphan the real server.
-- Test gap found in a lab: changing `date_added <= ?` to `<` leaves the differential oracle green,
-  because no oracle case puts a bound exactly on a real `dateAdded`. Exercise: add that case.
+- Test gap found in a lab: changing `date_added <= ?` to `<` left the differential oracle green,
+  because no oracle case put a bound exactly on a real `dateAdded`. Fixed: `tests/test_oracle.py`
+  now has boundary cases (start = end = 2021-12-10, Log4Shell's day) and a test that the result
+  is not empty. Both `<=` -> `<` and `>=` -> `>` now fail the suite.
 
 ## Phases 5-7: experiments, injection, online eval, and what real runs taught us
 
@@ -262,7 +264,8 @@ run called `search_kev(keyword="CVE-2021-44228")`; the only keyword match was CV
 - Lessons: deterministic code beats asking a small model to obey; mentioning a thing in a
   docstring can attract the behaviour you meant to forbid; and a naive "does this date appear
   in a tool output?" verify check would have PASSED the wrong answer, because 2023-05-01 really
-  was in the output. Your verify node must tie each date to its CVE.
+  was in the output. The verify node as implemented checks presence only (its contract), so
+  it would pass this too: the exact-lookup tool fix and the LLM judge are what cover it.
 
 ### 5. A grader false negative, found by real transcripts
 The agent's correct abstention "The CVSS base score for CVE-2023-4863 is not provided in the
@@ -281,3 +284,78 @@ runs the 22 regression tasks with the deterministic fake agent (68.2% overall, l
 - `--out-dir` outside the project crashed the final print (`Path.relative_to`); fixed.
 - Docker Desktop is installed but its daemon was off, so the images were not built here;
   `docker compose config` validates the compose file without the daemon.
+
+## The three [ME] exercises, implemented
+
+These were left for you to write. They are now written (by an agent, on request), and their
+tests run in every `uv run pytest`, CI included. Read the code next to this section; the
+solution is short on purpose.
+
+### 1. The verify node (`src/kev_analyst/verify.py`)
+**In plain words:** before the agent's answer leaves the graph, a few lines of code pick out
+every CVE ID, date and number in it and check that this run's tool outputs actually contain
+it. If something is missing, the agent gets one chance to fix it. If it fails again, the user
+gets an honest "I can't verify that" instead of a confident guess.
+
+<details><summary>How it works, and the trade-offs</summary>
+
+- `find_ungrounded(final, evidence, question)` lists the claims with `claims.find_claims`
+  (in order of appearance), adds the cited CVE IDs, and keeps the ones not found in
+  `extract_facts(evidence)`. The rules differ by kind, and each difference is a decision:
+  - **CVE IDs must come from a tool, never from the question.** The user may have typed a
+    fake ID; repeating it back as fact is how "CVE-2099-0001 was added on ..." starts.
+  - **Dates must come from a tool.**
+  - **Numbers may also come from the question.** Echoing "in 2024" is not a new claim.
+- `verify_node` turns that list into the graph contract: grounded -> keep `final`; first
+  failure -> `final=None` plus a `HumanMessage(name="verifier")` naming every bad value;
+  second failure -> the fixed abstention text.
+- **Hole found in a real run, then closed:** the first version checked ISO dates only.
+  With tools removed, qwen3:1.7b answered "added ... on April 14, 2023" (wrong; it is
+  2021-12-10) and verify flagged only the CVE ID, not the date. Fix: one argument, verify now
+  calls `find_claims(final.answer)` so written-out dates are normalised to ISO and checked too
+  (test: `test_written_out_dates_are_checked_too`). Lesson: run the check against real model
+  output, not only the examples you thought of.
+- **Presence, not attribution:** a real date from the tool output attached to the wrong CVE
+  passes (see section 4 above). Tying each date to its CVE needs parsing the JSON per entry;
+  the LLM judge covers it instead.
+</details>
+
+### 2. The groundedness grader (`graders.grade_groundedness`)
+**In plain words:** the same check as the verify node, but run AFTER the fact by the eval
+harness, to measure how often answers contain facts the run never looked up.
+
+<details><summary>How it works, and the trade-offs</summary>
+
+- It shares the extraction with verify (`claims.find_claims` + `claims.unsupported`), so the
+  in-graph check and the eval measure the same thing and cannot drift apart.
+- Two deliberate differences from verify: natural-language dates are normalised and checked
+  ("April 12, 2024" == 2024-04-12), and a CVE ID the user typed counts as supported. The grader
+  measures fabrication; whether the agent looked the ID up is the trajectory grader's job.
+  Verify is stricter because it can still send the agent back.
+- The four design answers (also in the code):
+  1. Derived numbers ("539 days later") are flagged: an accepted false positive. A strict grader
+     you sometimes overrule beats a lenient one that silently misses.
+  2. Normalise on both sides, once, in `claims.py`: compare ISO to ISO, never parse JSON here.
+  3. "1 of the 36" counts as a claim; list numbering ("1. " at a line start) does not.
+  4. Per run, not against the whole database: every real date is somewhere in 1,819 entries,
+     so a whole-database check would pass facts the agent never looked up.
+- Effect on reports: hallucination rates are no longer a lower bound; the groundedness column
+  shows real pass counts instead of `n/a ([ME])`.
+</details>
+
+### 3. pass@k and pass^k (`src/kev_analyst/metrics.py`)
+**In plain words:** run each task n times. pass@k asks "if I get k tries, will at least one
+work?". pass^k asks "if I run it k times, will ALL of them work?". The first is for "generate
+options, a human picks"; the second is for "an analyst trusts every answer".
+
+<details><summary>How it works, and the trade-offs</summary>
+
+- pass@k = 1 - C(n-c, k) / C(n, k) and pass^k = C(c, k) / C(n, k), with `math.comb`. Both
+  imagine drawing k of your n runs without replacement.
+- No special cases: `comb` returns 0 when you ask for more items than exist, so "n-c < k"
+  gives pass@k = 1.0 and "c < k" gives pass^k = 0.0 on their own.
+- Why not 1 - (1 - c/n)^k: plugging the sample rate into the formula is biased. For n=10,
+  c=3, k=3 the plug-in says 0.657; the unbiased estimate is 0.708.
+- Bad arguments (n < 1, c outside [0, n], k outside [1, n]) raise `ValueError` rather than
+  returning a number that looks valid.
+</details>

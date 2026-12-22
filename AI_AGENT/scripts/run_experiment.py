@@ -36,18 +36,6 @@ def _run_evals():
     return mod
 
 
-def verify_implemented() -> bool:
-    """Has the learner written the [ME] verify node yet?"""
-    from kev_analyst.state import FinalAnswer
-    from kev_analyst.verify import find_ungrounded
-
-    try:
-        find_ungrounded(FinalAnswer(answer="nothing to check"), "", "")
-    except NotImplementedError:
-        return False
-    return True
-
-
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("experiment", nargs="?", help="experiment key, e.g. exp3-docstrings (see --list)")
@@ -93,10 +81,6 @@ def main(argv=None) -> int:
     status = 0
     for name in variants:
         flags = list(exp.variants[name])
-        if "--with-verify" in flags and not fake and not verify_implemented():
-            print(f"## {name}: SKIPPED. It needs your [ME] verify node: implement "
-                  "src/kev_analyst/verify.py (uv run pytest -m me -k verify), then re-run.\n")
-            continue
         variant_model = exp.model_variants.get(name, model)
         if variant_model in OVER_BUDGET and not (args.allow_large or fake or args.dry_run):
             print(f"## {name}: SKIPPED. {variant_model} needs ~3.2 GB, over the 2-3 GB local budget. "

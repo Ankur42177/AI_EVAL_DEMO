@@ -64,7 +64,7 @@ def test_sampled_answers_are_graded_after_the_response(client, monkeypatch):
     rec = json.loads(f.read_text())
     assert rec["trace_id"] == r["trace_id"] and rec["question"] == "When was CVE-2021-44228 added?"
     assert rec["grades"]["cve_support"]["pass"] and rec["flagged"] == []
-    assert rec["grades"]["groundedness"].get("skipped") or rec["grades"]["groundedness"]["pass"] is not None
+    assert rec["grades"]["groundedness"]["pass"] is True
     s = client.get("/online-eval/summary").json()
     assert s["graded"] == 1 and s["flagged"] == 0 and s["checks"]["cve_support"]["passed"] == 1
 

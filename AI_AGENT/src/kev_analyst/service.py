@@ -114,7 +114,7 @@ def output_check(state: AgentState, runtime) -> dict[str, Any] | None:
 
     "Ticket created" with no CREATED/ALREADY_EXISTS create_ticket result in this run is a
     hallucinated action, the most dangerous kind. The full grounding check (every CVE ID,
-    date and number) is the Phase 3 verify node, which you implement yourself.
+    date and number) is the Phase 3 verify node (kev_analyst.verify).
     """
     last = state["messages"][-1]
     if not isinstance(last, AIMessage) or last.tool_calls or not claims_ticket(last.text):

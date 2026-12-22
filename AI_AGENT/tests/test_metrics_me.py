@@ -1,7 +1,6 @@
-"""[ME] tests for metrics.pass_at_k and metrics.pass_hat_k. They fail until you implement them.
+"""Tests for metrics.pass_at_k and metrics.pass_hat_k (implemented; was a [ME] exercise).
 
-Run: uv run pytest -m me tests/test_metrics_me.py
-(The default `uv run pytest` skips the `me` marker so CI stays green meanwhile.)
+They run in every `uv run pytest`, CI included. Only these: uv run pytest -m me tests/test_metrics_me.py
 """
 
 from math import comb

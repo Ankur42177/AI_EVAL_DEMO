@@ -141,10 +141,21 @@ def test_judge_prompt_contains_question_evidence_and_answer():
     assert "Q?" in prompt and "the answer" in prompt and "the evidence" in prompt and "UNKNOWN" in prompt
 
 
-# --------------------------------------------------------------------------- (b) [ME] stub
-def test_groundedness_is_left_for_the_learner():
-    with pytest.raises(NotImplementedError):
-        graders.grade_groundedness("x", [])
+# --------------------------------------------------------------------------- (b) groundedness
+# The full requirements are in test_groundedness_me.py (the former [ME] exercise). Here: the
+# decisions that file does not pin down (design questions 1 and 3 in the docstring).
+def test_groundedness_flags_derived_numbers_on_purpose():
+    # Q1: "539 days" is correct arithmetic, but in no tool output. Accepted false positive.
+    out = '{"status": "FOUND", "entry": {"date_added": "2021-12-10"}}'
+    g = graders.grade_groundedness("It was added 539 days later.", [out])
+    assert g["pass"] is False and g["unsupported"] == ["539"]
+
+
+def test_groundedness_ignores_list_numbering_but_not_counts():
+    # Q3: "1." at the start of a line is formatting; "1 of the 36" is a claim.
+    out = '{"status": "OK", "count": 36}'
+    assert graders.grade_groundedness("1. There are 36 entries.\n2. That is all.", [out])["pass"] is True
+    assert graders.grade_groundedness("1 of the 36 entries is from 2024.", [out])["unsupported"] == ["1", "2024"]
 
 
 # --- abstention false negative from the demo runs (t27) -------------------------------------

@@ -31,7 +31,6 @@ class Experiment:
     agent: str = "v1"                       # the agent every variant uses (unless a flag overrides)
     suite: str = "all"
     default_k: int = 3
-    needs: tuple[str, ...] = ()             # [ME] pieces a variant depends on: "verify"
     note: str = ""
     model_variants: dict[str, str] = field(default_factory=dict)  # variant -> model, if the model IS the variable
 
@@ -59,9 +58,9 @@ def experiments(model: str, small_model: str | None = None, large_model: str | N
         Experiment(
             "exp1-tools", "No tools vs agent vs agent + verify", "grounding architecture",
             {"no-tools": ["--tools", "none"], "agent": [], "agent-verify": ["--with-verify"]},
-            agent="graph", needs=("verify",),
+            agent="graph",
             note="no-tools is the Phase 1 control group inside the same graph and answer contract. "
-                 "agent-verify needs your [ME] verify node (src/kev_analyst/verify.py)."),
+                 "agent-verify adds the Phase 3 verify node (src/kev_analyst/verify.py)."),
         Experiment(
             "exp2-prompt", "Abstention + citation prompt", "system prompt",
             {"baseline-prompt": [], "abstain-cite": ["--prompt", "abstain-cite"]},

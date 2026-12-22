@@ -55,6 +55,12 @@ CASES = [
     {"vendor": "Fortinet", "added_after": "2025-01-01"},
     {"keyword": "log4j"},
     {"vendor": "NoSuchVendor"},
+    # Boundary dates: both bounds are INCLUSIVE. 2021-12-10 is Log4Shell's dateAdded, so a
+    # "<" vs "<=" slip in either implementation drops real entries here.
+    {"added_after": "2021-12-10", "added_before": "2021-12-10"},
+    {"added_after": "2021-12-10", "added_before": "2021-12-31"},
+    # both ends on Apache entries: 2021-11-03 (KEV's launch batch) and 2021-12-10
+    {"vendor": "Apache", "added_after": "2021-11-03", "added_before": "2021-12-10"},
 ]
 
 
@@ -68,3 +74,17 @@ def test_sql_matches_python(real_conn, snapshot, filters):
 @pytest.mark.parametrize("filters", CASES, ids=[str(c) or "all" for c in CASES])
 def test_count_equals_unlimited_search(real_conn, filters):
     assert count_kev(real_conn, **filters) == len(search_kev(real_conn, **filters, limit=None))
+
+
+def test_boundary_dates_are_inclusive_and_not_vacuous(real_conn, snapshot):
+    """A window that starts AND ends on an entry's dateAdded must return exactly that day's
+    entries, from both the SQL path and the oracle. Asserting non-empty matters: two
+    implementations that both wrongly return [] would still "agree"."""
+    day = "2021-12-10"  # CVE-2021-44228 (Log4Shell) dateAdded
+    on_day = sorted(v["cveID"] for v in snapshot["vulnerabilities"] if v["dateAdded"] == day)
+    assert "CVE-2021-44228" in on_day
+    window = {"added_after": day, "added_before": day}
+    expected = py_filter(snapshot["vulnerabilities"], **window)
+    assert sorted(expected) == on_day
+    assert [r["cve_id"] for r in search_kev(real_conn, **window, limit=None)] == expected
+    assert count_kev(real_conn, **window) == len(on_day)

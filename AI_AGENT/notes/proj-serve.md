@@ -35,9 +35,9 @@ Implemented as **middleware**:
 | Visibility | Shows as `input_guard.before_model` nodes in traces | First-class node in the graph diagram |
 | Gotcha | Runs before EVERY model call, so the input guard must only look at a fresh HumanMessage | You own the wiring; easy to forget an edge |
 
-The full grounding check (every CVE ID, date and number) is the Phase 3 verify node, a
-**[ME]** exercise. `output_check` is deliberately narrow, so it doesn't do that exercise for
-you. It catches hallucinated *actions*, the most dangerous kind for a side-effecting tool.
+The full grounding check (every CVE ID, date and number) is the Phase 3 verify node (implemented; was a
+[ME] exercise). `output_check` is deliberately narrow and does not duplicate it.
+It catches hallucinated *actions*, the most dangerous kind for a side-effecting tool.
 
 ## Human approval (HumanInTheLoopMiddleware, verified against langchain 1.5.3)
 - `interrupt_on={"create_ticket": {"allowed_decisions": ["approve","edit","reject"]}}`.

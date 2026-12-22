@@ -190,14 +190,30 @@ that contain a new fact and must stay answers.
 `.github/workflows/ci.yml` runs the regression suite with `--min-pass-rate 0.65 --min-category-pass 0.5`.
 Try: `uv run python scripts/run_evals.py --agent fake --suite regression --k 1 --min-pass-rate 0.99; echo $?`
 
+### 27. The three former [ME] exercises: verify, groundedness, pass@k
+Plain words first: one small piece of code finds every CVE ID, date and number in an answer, and
+two callers use it. The verify node uses it inside the graph (fix it or abstain); the
+groundedness grader uses it after the run (measure it).
+- **Read:** `src/kev_analyst/claims.py:103` (`find_claims`, `unsupported`), then
+  `src/kev_analyst/verify.py:43` (`find_ungrounded`, `verify_node`) and
+  `src/kev_analyst/graders.py:73` (`grade_groundedness`, with the 4 design answers as comments).
+  Then `src/kev_analyst/metrics.py:22` (`pass_at_k`, `pass_hat_k`).
+- **Look for:** the `supported` dict in each caller. It is the only difference between them:
+  verify never accepts a CVE ID from the question, the grader does.
+- **Try it:** `uv run pytest -m me -v` (the former exercise tests, now part of every run), then
+  `uv run python scripts/run_evals.py --agent fake --suite regression --k 2` and open the report:
+  the groundedness and pass@k columns have numbers, not `n/a`.
+- **Why it matters:** a check you run in production and a grader you run offline should agree,
+  so they share code. Where they differ on purpose, it is written down.
+
 ## How this tour will grow
 
 | Phase | New code to read | What you'll try in the explorer / terminal |
 |---|---|---|
 | 1 ✅ code | `scripts/run_phase1.py`, `evals/phase1_questions.py`, `cost.py`, `cache.py` | Compare its answers to the explorer's ground truth; label with `label_phase1.py` |
 | 2 ✅ code | `tools.py`, `tools_bad.py`, `agent_v1.py`, `scripts/run_phase2.py` | The same FOUND / NOT_FOUND / error contract, now read by the model |
-| 3 | `graph.py`: StateGraph `agent → tools → verify` | Step through a trajectory; see the verify node reject an ungrounded number |
-| 4 | `evals/`: tasks, graders, pass@k | Re-run one failing task; check the expected answer here |
+| 3 ✅ code | `graph.py`: StateGraph `agent → tools → verify`, `verify.py` | Step through a trajectory; see the verify node reject an ungrounded number |
+| 4 ✅ code | `evals/`: tasks, graders, `metrics.py` (pass@k, pass^k) | Re-run one failing task; check the expected answer here |
 | 5 ✅ code | `experiments.py`, `injection.py`, `scripts/run_experiment.py`, `summarize_experiment.py` | One variable per run; SUMMARY.md + tradeoff.svg |
 | 6 | middleware + `create_ticket` + interrupt | Approve / edit / reject a ticket |
 | 7 ✅ code | FastAPI `/ask` + Spring Boot `gateway/` + `online_eval.py` + `trace_to_task.py` | Call the agent through the gateway; read `/online-eval/summary`; harvest a flagged trace |
@@ -210,6 +226,7 @@ Try: `uv run python scripts/run_evals.py --agent fake --suite regression --k 1 -
 (cd .. && ./stop.sh)                             # stop it
 uv run pytest -v                                 # all tests
 uv run pytest tests/test_oracle.py -v            # the differential (oracle) test
+uv run pytest -m me -v                           # the former [ME] exercises (verify, groundedness, pass@k)
 uv run pytest tests/test_explorer.py -v          # the HTTP layer adds no logic of its own
 uv run python -m kev_analyst.db                  # rebuild data/kev.db from the snapshot
 uv run python scripts/run_phase1.py --dry-run    # Phase 1 questions + expected answers + cost (free)

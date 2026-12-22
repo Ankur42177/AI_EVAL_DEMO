@@ -40,7 +40,7 @@ recorded anywhere: every experiment still needs your predictions and your runs.
   harness, not the model.
 - **Online eval checks only what needs no ground truth.** Live questions have no expected
   answer, so the code checks are reference-free: cited CVEs came from tools; no new dates or
-  numbers after a NOT_FOUND. Your [ME] groundedness grader plugs in automatically once it exists.
+  numbers after a NOT_FOUND. The groundedness grader (implemented; was a [ME] exercise) is included.
   The LLM judge runs only if `JUDGE_MODEL` is set.
 - **After a side effect, the code speaks.** qwen3 once said "requires human approval" about a
   ticket it had just created. The service now composes that message from the tool result.
@@ -69,7 +69,7 @@ these numbers only show the code defences work. Real-model numbers come from you
 cd AI_AGENT
 mkdir -p runs/experiments/<exp> && cp evals/templates/PREDICTIONS_experiment.md runs/experiments/<exp>/PREDICTIONS.md
 # fill it in, then:
-uv run python scripts/run_experiment.py exp1-tools       --model ollama:qwen3:1.7b --limit 10   # agent-verify needs your [ME] verify node
+uv run python scripts/run_experiment.py exp1-tools       --model ollama:qwen3:1.7b --limit 10   # agent-verify uses the verify node
 uv run python scripts/run_experiment.py exp2-prompt      --model ollama:qwen3:1.7b --limit 10
 uv run python scripts/run_experiment.py exp3-docstrings  --model ollama:qwen3:1.7b --limit 10
 uv run python scripts/run_experiment.py exp4-sampling    --model ollama:qwen3:1.7b --limit 10   # k=5 by default

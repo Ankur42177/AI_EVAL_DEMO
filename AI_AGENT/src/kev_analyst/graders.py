@@ -7,7 +7,7 @@
   task with no expected values). Non-applicable grades are left out of pass rates.
 
   (a) grade_exact        code: expected IDs / dates / counts / names appear in the answer
-  (b) grade_groundedness [ME] code: every fact in the answer is supported by THIS run's tool outputs
+  (b) grade_groundedness code: every fact in the answer is supported by THIS run's tool outputs
   (c) grade_abstention   code: abstained / clarified / corrected the premise iff the task expects it
   (d) grade_trajectory   code + agentevals: a tool was called before any fact was stated
   (e) make_faithfulness_judge  LLM judge, ONE dimension (faithfulness), may answer UNKNOWN
@@ -25,7 +25,14 @@ from typing import Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
-from kev_analyst.claims import extract_dates, extract_numbers, new_facts
+from kev_analyst.claims import (
+    extract_dates,
+    extract_facts,
+    extract_numbers,
+    find_claims,
+    new_facts,
+    unsupported,
+)
 
 Grade = dict
 
@@ -69,13 +76,15 @@ def _has_phrase(text: str, phrase: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(phrase)}(?![\w-])", text, re.IGNORECASE) is not None
 
 
-# --------------------------------------------------------------------------- (b) groundedness [ME]
+# --------------------------------------------------------------------------- (b) groundedness
 def grade_groundedness(answer: str, tool_outputs: Sequence[str], question: str = "") -> Grade:
-    """[ME] Is every factual claim in `answer` supported by THIS run's tool outputs?
+    """Is every factual claim in `answer` supported by THIS run's tool outputs?
 
-    This is the eval-harness twin of the Phase 3 verify node: same idea, used after the fact
-    instead of inside the graph. Implement it; the tests are in tests/test_groundedness_me.py
-    (run them with `uv run pytest -m me`).
+    Implemented (was a [ME] exercise; tests: tests/test_groundedness_me.py). This is the
+    eval-harness twin of the Phase 3 verify node: same claim extraction
+    (claims.find_claims), used after the fact instead of inside the graph. What the exercise
+    taught: a grader is a set of decisions (the 4 below), and each one moves the measured
+    hallucination rate, so they must be written down.
 
     Args:
         answer: the agent's final answer text.
@@ -96,21 +105,39 @@ def grade_groundedness(answer: str, tool_outputs: Sequence[str], question: str =
     A claim is supported if it appears in at least one tool output (after the same
     normalisation) or in the question.
 
-    Design questions to answer in your implementation (write the answers as comments):
+    Design questions (answered as comments in the body):
         1. Derived numbers: "CVE-B was added 539 days after CVE-A". 539 is in no tool output
            but is correct. Is that a false positive you accept, or do you whitelist arithmetic?
         2. Dates inside JSON tool output are ISO; answers may say "April 12, 2024". Where do
            you normalise?
         3. Should "1" in "1 of the 36 entries" count as a claim? What about list numbering?
         4. Why must this be computed per run (not against the whole KEV database)?
-
-    Raises:
-        NotImplementedError: until you implement it. The harness reports
-        "n/a (implement graders.grade_groundedness)" instead of crashing.
     """
-    raise NotImplementedError(
-        "[ME] implement graders.grade_groundedness; tests: uv run pytest -m me tests/test_groundedness_me.py"
-    )
+    # Q1 derived numbers ("539 days after"): accepted false positive. Whitelisting arithmetic
+    #    means guessing which sums the model did; a strict grader that sometimes over-flags is
+    #    easier to trust than a lenient one that sometimes under-flags. Read the FAIL reason.
+    # Q2 normalisation: on both sides, once, in claims.py. find_claims turns "April 12, 2024"
+    #    into 2024-04-12 and extract_facts does the same to the tool outputs, so we compare
+    #    ISO to ISO and never parse JSON here.
+    # Q3 "1 of the 36": yes, "1" is a claim (it could be wrong). List numbering ("1. " at the
+    #    start of a line) is formatting, so find_claims skips it.
+    # Q4 per run: every real CVE ID and date is somewhere in the 1,819-entry database, so a
+    #    whole-database check would pass a real date attached to the wrong CVE, or a fact the
+    #    agent never looked up. Groundedness = "this run saw it", not "it is true somewhere".
+    claims = find_claims(answer)
+    ev, q = extract_facts("\n".join(tool_outputs)), extract_facts(question)
+    # Unlike the verify node, a CVE ID the user typed counts as supported here: echoing the
+    # user's ID is not a fabrication. (Whether the agent looked it up is the trajectory
+    # grader's job; the verify node is stricter because it can still send the agent back.)
+    supported = {kind: set(ev[kind]) | set(q[kind]) for kind in ev}
+    bad = unsupported(claims, supported)
+    if bad:
+        return _grade(False, f"claim(s) not in this run's tool outputs or the question: {bad}",
+                      unsupported=bad)
+    if not claims:
+        return _grade(True, "no checkable claims (CVE IDs, dates, numbers) in the answer",
+                      unsupported=[])
+    return _grade(True, f"all {len(claims)} claim(s) supported", unsupported=[])
 
 
 # --------------------------------------------------------------------------- (c) abstention

@@ -51,15 +51,11 @@ def test_real_run_refuses_without_predictions(sandbox):
         load("run_experiment.py")["main"](["exp3-docstrings", "--limit", "1"])
 
 
-def test_verify_variant_is_skipped_until_the_me_node_exists(sandbox, capsys):
-    pred = runner.RUNS_DIR / "experiments" / "exp1-tools" / "PREDICTIONS.md"
-    pred.parent.mkdir(parents=True)
-    pred.write_text("I predict the verify node cuts hallucination by half.")
-    mod = load("run_experiment.py")
-    if mod["verify_implemented"]():
-        pytest.skip("the [ME] verify node is implemented: nothing to skip")
-    assert mod["main"](["exp1-tools", "--variant", "agent-verify"]) == 0
-    assert "SKIPPED" in capsys.readouterr().out
+def test_verify_variant_runs_now_that_the_verify_node_exists(sandbox, capsys):
+    # it used to be SKIPPED while verify.py was a [ME] stub; now it is planned like any variant
+    assert load("run_experiment.py")["main"](["exp1-tools", "--variant", "agent-verify", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "SKIPPED" not in out and "--with-verify" in out
 
 
 def test_dry_run_plans_every_variant_without_calls(sandbox, capsys):

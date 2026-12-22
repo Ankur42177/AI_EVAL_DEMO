@@ -1,14 +1,26 @@
-"""[ME] pass@k and pass^k: the two ways to summarise k trials of the same task.
+"""pass@k and pass^k: the two ways to summarise k trials of the same task.
 
-Tests: tests/test_metrics_me.py, run with `uv run pytest -m me`. Until you implement these,
-the eval report prints "n/a (implement metrics.py)" in their columns.
+Implemented (was a [ME] exercise; tests: tests/test_metrics_me.py). What it taught: the same
+n trials answer two different questions, "can it ever do this?" (pass@k) and "can I rely on
+it every time?" (pass^k), and both need the unbiased estimator, not the plug-in formula.
 """
 
 from __future__ import annotations
 
+from math import comb
+
+
+def _check(n: int, c: int, k: int) -> None:
+    if n < 1:
+        raise ValueError(f"n must be >= 1, got {n}")
+    if not 0 <= c <= n:
+        raise ValueError(f"c must be in [0, n={n}], got {c}")
+    if not 1 <= k <= n:
+        raise ValueError(f"k must be in [1, n={n}], got {k}")
+
 
 def pass_at_k(n: int, c: int, k: int) -> float:
-    """[ME] Probability that AT LEAST ONE of k trials passes ("can it ever do this?").
+    """Probability that AT LEAST ONE of k trials passes ("can it ever do this?").
 
     You ran a task n times and c runs passed. The unbiased estimator (Chen et al., 2021,
     the Codex/HumanEval paper) draws k of the n runs without replacement:
@@ -28,15 +40,16 @@ def pass_at_k(n: int, c: int, k: int) -> float:
 
     Raises:
         ValueError: if n < 1, c is outside [0, n], or k is outside [1, n].
-        NotImplementedError: until you implement it.
 
-    Hint: math.comb. When n - c < k every draw must contain a pass, so the answer is 1.0.
+    When n - c < k every draw must contain a pass, so the answer is 1.0
+    (math.comb(n - c, k) is already 0 then, so no special case is needed).
     """
-    raise NotImplementedError("[ME] implement metrics.pass_at_k; tests: uv run pytest -m me")
+    _check(n, c, k)
+    return 1 - comb(n - c, k) / comb(n, k)
 
 
 def pass_hat_k(n: int, c: int, k: int) -> float:
-    """[ME] Probability that ALL k trials pass ("can I rely on it every time?").
+    """Probability that ALL k trials pass ("can I rely on it every time?").
 
     The unbiased estimator (as used by tau-bench) draws k of the n runs without replacement:
 
@@ -50,6 +63,7 @@ def pass_hat_k(n: int, c: int, k: int) -> float:
     Args / Raises: same as pass_at_k.
 
     Returns:
-        A float in [0, 1]. pass^1 == c / n.
+        A float in [0, 1]. pass^1 == c / n. When c < k, math.comb(c, k) is 0, so it is 0.0.
     """
-    raise NotImplementedError("[ME] implement metrics.pass_hat_k; tests: uv run pytest -m me")
+    _check(n, c, k)
+    return comb(c, k) / comb(n, k)

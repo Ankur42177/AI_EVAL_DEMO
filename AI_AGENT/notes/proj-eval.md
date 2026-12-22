@@ -6,8 +6,8 @@
 |---|---|
 | `evals/tasks.py` | 44 tasks, 8 categories, expected values computed from the snapshot at import; asserts keep traps honest |
 | `src/kev_analyst/claims.py` | CVE ID / date / number extraction (shared by graders; documented limits) |
-| `src/kev_analyst/graders.py` | (a) exact, (b) [ME] groundedness stub, (c) abstention, (d) trajectory (+agentevals superset), (e) LLM faithfulness judge (openevals) |
-| `src/kev_analyst/metrics.py` | [ME] `pass_at_k`, `pass_hat_k` stubs with formulas in docstrings |
+| `src/kev_analyst/graders.py` | (a) exact, (b) groundedness (implemented; was a [ME] stub), (c) abstention, (d) trajectory (+agentevals superset), (e) LLM faithfulness judge (openevals) |
+| `src/kev_analyst/metrics.py` | `pass_at_k`, `pass_hat_k` (implemented; were [ME] stubs), formulas in docstrings |
 | `src/kev_analyst/calibration.py` | agreement, Cohen's kappa, `compare()` (UNKNOWN excluded and counted) |
 | `src/kev_analyst/eval_harness.py` | the `run(question, thread_id)` interface; V1Adapter, GraphAdapter, FakeAgent, FakeJudgeModel; grading, report, failure transcripts |
 | `scripts/run_evals.py` | `--agent fake|v1|graph --suite --k --limit --judge none|fake|llm --with-verify --dry-run --no-cache --budget --effort` |

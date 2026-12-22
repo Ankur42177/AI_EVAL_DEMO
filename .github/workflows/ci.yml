@@ -1,5 +1,6 @@
 # Runs on every pull request and push to main. No secrets needed: all tests are offline
-# (fake models), and [ME] exercise tests are deselected by default (pytest -m "not me").
+# (fake models). The former [ME] exercise tests (marker `me`) run too; only the opt-in live
+# Ollama tests (marker `local`) are deselected.
 name: ci
 
 on:

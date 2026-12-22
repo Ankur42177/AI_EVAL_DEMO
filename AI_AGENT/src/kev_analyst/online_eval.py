@@ -11,7 +11,8 @@ Checks (only what can run without a ground-truth answer, because live questions 
   not_found_answer   a tool said NOT_FOUND / NO_MATCHES, yet the answer states a NEW date or
                      number: the classic confabulation after a miss. Code.
   behaviour          answer / abstain / clarify, recorded for dashboards (not pass/fail).
-  groundedness       your [ME] grader, if you have implemented it; otherwise skipped with a note.
+  groundedness       every CVE ID, date and number is in this run's tool outputs or the question
+                     (graders.grade_groundedness; implemented, was a [ME] exercise). Code.
   judge              the LLM faithfulness judge, only if JUDGE_MODEL is set (costs money).
 
 Results: one JSON line per sampled answer in runs/online/<YYYY-MM-DD>.jsonl (ONLINE_EVAL_DIR
@@ -90,11 +91,7 @@ def grade_record(record: dict) -> dict:
         "cve_support": check_cve_support(answer, outputs, question),
         "not_found_answer": check_not_found_answer(answer, outputs, question),
     }
-    try:
-        grades["groundedness"] = graders.grade_groundedness(answer, outputs, question)
-    except NotImplementedError:
-        grades["groundedness"] = {"pass": None, "skipped": True,
-                                  "reason": "skipped: implement the [ME] graders.grade_groundedness"}
+    grades["groundedness"] = graders.grade_groundedness(answer, outputs, question)
     judge = _judge()
     if judge is not None:
         try:

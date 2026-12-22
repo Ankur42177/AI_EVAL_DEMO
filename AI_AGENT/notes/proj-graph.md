@@ -1,6 +1,6 @@
 # Phase 3 notes (PROJ-GRAPH): the agent rebuilt by hand in LangGraph
 
-Files: `src/kev_analyst/state.py`, `graph.py`, `checkpointing.py`, `fakes.py`, `verify.py` ([ME]),
+Files: `src/kev_analyst/state.py`, `graph.py`, `checkpointing.py`, `fakes.py`, `verify.py` (implemented; was [ME]),
 `scripts/demo_phase3.py`, `tests/test_graph.py` (18), `tests/test_verify_me.py` (21, `-m me`).
 
 Run it: `uv run python scripts/demo_phase3.py` (offline, no key; the tools are real).
@@ -107,6 +107,6 @@ With `version="v2"` every chunk is `{"type", "ns", "data"}`, so mixed modes are 
   `ask` (recursion limit to abstention), `_close_dangling_tool_calls`.
 - `src/kev_analyst/checkpointing.py`: the InMemorySaver vs SqliteSaver helpers.
 - `src/kev_analyst/fakes.py`: a scripted model that streams tool calls correctly.
-- `src/kev_analyst/verify.py`: [ME] `find_ungrounded` and `verify_node`. Try it with
+- `src/kev_analyst/verify.py`: `find_ungrounded` and `verify_node` (implemented; was [ME]). Try it with
   `uv run pytest -m me tests/test_verify_me.py -v`.
 - `scripts/demo_phase3.py`: sections (a)–(f).
